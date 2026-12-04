@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Installation · RORO DEV Resto</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+body{display:grid;place-items:center;min-height:100vh;padding:24px}
+.box{max-width:460px;width:100%;background:#fff;border-radius:22px;padding:32px;box-shadow:0 20px 60px rgba(0,0,0,.08)}
+h1{font-size:24px;margin-bottom:6px}.sub{color:#6b625c;font-size:14px;margin-bottom:20px}
+.fl{display:block;margin-top:14px}.fl span{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.fl input{width:100%;padding:12px 14px;border:1px solid #e3d8ca;border-radius:12px;font:inherit}
+.ck{display:flex;gap:10px;align-items:flex-start;margin-top:16px;font-size:14px}
+.btn{margin-top:22px;width:100%;padding:14px;border:0;border-radius:14px;background:#1d1615;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer}
+.msg{margin-top:14px;font-size:14px;padding:12px 14px;border-radius:12px;display:none}
+.msg.err{display:block;background:#fdecea;color:#b42318}.msg.ok{display:block;background:#e7f6ec;color:#16783c}
+a{color:#8c1d24;font-weight:700}
+</style>
+</head>
+<body>
+<div class="box" id="box"><h1>Installation</h1><p class="sub">Vérification du serveur…</p></div>
+<script>window.RORO_NOBOOT=true</script>
+<script src="data.js?v=4" data-page="install"></script>
+<script>
+const box=document.getElementById('box');
+function form(){box.innerHTML=`<h1>Installation</h1><p class="sub">La base de données est prête. Choisissez le mot de passe du studio RORO DEV : il protège la création et la gestion de tous les restaurants.</p>
+  <label class="fl"><span>Clé d’installation (install_key de roro-config.php)</span><input id="key" type="password" autocomplete="off"></label>
+  <label class="fl"><span>Nom de l’agence</span><input id="ag" value="RORO DEV"></label>
+  <label class="fl"><span>Mot de passe du studio (8 caractères minimum)</span><input id="pw" type="password" autocomplete="new-password"></label>
+  <label class="fl"><span>Confirmer le mot de passe</span><input id="pw2" type="password" autocomplete="new-password"></label>
+  <label class="ck"><input type="checkbox" id="demo" checked> <span>Créer le restaurant de démonstration « Maison Braise » (code gérant : 1234)</span></label>
+  <button class="btn" id="go">Installer</button><div class="msg" id="msg"></div>`;
+  document.getElementById('go').onclick=run}
+function msg(t,ok){const m=document.getElementById('msg');m.className='msg '+(ok?'ok':'err');m.innerHTML=t}
+async function run(){const pw=document.getElementById('pw').value,pw2=document.getElementById('pw2').value;
+  if(pw.length<8)return msg('Le mot de passe doit faire au moins 8 caractères.');if(pw!==pw2)return msg('Les deux mots de passe ne sont pas identiques.');
+  const b=document.getElementById('go');b.disabled=true;b.textContent='Installation…';
+  try{await api('install',{key:document.getElementById('key').value,password:pw,agence:document.getElementById('ag').value,demo:document.getElementById('demo').checked?defaultDB():null});
+    box.innerHTML=`<h1>C’est prêt ✓</h1><p class="sub">Le site est installé.</p><p style="margin-top:12px"><a href="studio.html">Ouvrir le studio RORO DEV →</a></p>`}
+  catch(e){b.disabled=false;b.textContent='Installer';msg(esc(e.message))}}
+api('status',{}).then(j=>{if(j.installed)box.innerHTML=`<h1>Déjà installé</h1><p class="sub">Le site fonctionne. Cette page ne peut plus rien modifier.</p><p><a href="studio.html">Ouvrir le studio →</a></p>`;else form()})
+  .catch(e=>{box.innerHTML=`<h1>Base de données non configurée</h1><p class="sub">${esc(e.message)}</p><p style="font-size:14px">Créez le fichier <b>roro-config.php</b> avec les accès MySQL (voir le guide HEBERGEMENT.md), puis rechargez cette page.</p>`})
+</script>
+</body>
+</html>

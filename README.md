@@ -6,7 +6,7 @@ Démo à présenter aux restaurants. Restaurant fictif de démonstration : **Mai
 
 | Lien | Pour qui | Accès |
 |---|---|---|
-| `studio.html` | **RORO DEV** : création des restaurants, image de marque, formules | code studio **0000** |
+| `studio.html` | **RORO DEV** : création des restaurants, image de marque, formules | mot de passe du studio (choisi à l’installation) |
 | `admin.html?r=<slug>` | Le gérant du restaurant : commandes, menu, stock, photos, prix | code à 4 chiffres du restaurant (démo : **1234**) |
 | `index.html?r=<slug>` | Les clients du restaurant | aucun réglage visible |
 
@@ -39,7 +39,7 @@ Variantes du lien client :
   - suspendre ou réactiver (l'app client affiche alors « Service momentanément indisponible ») ;
   - dupliquer, exporter ou importer en JSON, supprimer ;
   - activer le mode démo.
-- **Réglages du studio** : nom de l'agence, WhatsApp du support (affiché dans l'espace de chaque restaurant), code du studio.
+- **Réglages du studio** : nom de l'agence, WhatsApp du support (affiché dans l'espace de chaque restaurant), mot de passe du studio.
 
 ## Ce que gère le restaurant (`admin.html`)
 
@@ -67,24 +67,33 @@ Variantes du lien client :
 
 ## Fichiers
 
-- `data.js` : données et fonctions partagées par les trois pages.
+- `data.js` : données et fonctions partagées par les trois pages, et synchronisation avec le serveur.
+- `api/` : l'API PHP (`index.php`, `lib.php`) et le schéma MySQL (`schema.sql`).
+- `install.html` : installation, à faire une seule fois sur le serveur.
 - `ui.css` : le thème commun au studio et à l'espace restaurant.
 - `studio.html`, `admin.html`, `index.html` : les trois espaces.
-- `img/` : les photos (voir `CREDITS-PHOTOS.txt`).
+- `img/` : les photos de démonstration (voir `CREDITS-PHOTOS.txt`).
+- `uploads/` : les photos envoyées par les restaurants. Elles restent sur le serveur et ne vont jamais sur GitHub.
 
-## Limite du prototype
+## Données et hébergement
 
-Toutes les données restent dans le navigateur (localStorage). Le studio, l'espace restaurant et l'app client se synchronisent donc **seulement dans le même navigateur**. C'est suffisant pour une démonstration.
+Les données sont dans une base **MySQL**, une seule pour tous les restaurants. Le serveur gère :
+- les comptes ;
+- les commandes en direct d'un appareil à l'autre ;
+- le stock ;
+- les photos ;
+- la sécurité de chaque restaurant.
 
-Pour de vrais restaurants, il faut une base de données en ligne (Supabase ou Firebase, par exemple) pour :
-- héberger les comptes et les photos ;
-- faire arriver les commandes en direct d'un appareil à l'autre ;
-- brancher un vrai prestataire de paiement : Wave, Orange Money, MTN et Moov sont simulés pour l'instant.
+Mise en ligne sur Hostinger : voir **[HEBERGEMENT.md](HEBERGEMENT.md)**.
+
+Les paiements Wave, Orange Money, MTN et Moov sont encore simulés. Il faudra brancher un agrégateur (CinetPay, FedaPay…).
 
 ## Lancer en local
 
+Il faut PHP 8.1+ et MySQL. Créez une base, puis un fichier `roro-config.php` à la racine du projet (modèle : `api/config.sample.php`) :
+
 ```bash
-python3 -m http.server 8767 --directory /Users/romaricbombade/Documents/Codex/prototype-app-resto
+php -S localhost:8770 -t /Users/romaricbombade/Documents/Codex/prototype-app-resto
 ```
 
-Puis ouvrir http://localhost:8767/studio.html
+Puis ouvrez http://localhost:8770/install.html (une seule fois), puis http://localhost:8770/studio.html

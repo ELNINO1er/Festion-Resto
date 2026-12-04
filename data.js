@@ -1,6 +1,5 @@
-/* Données partagées entre l'app client (index.html) et l'espace de gestion (admin.html).
-   Prototype : tout est stocké dans le navigateur (localStorage). En production, ces
-   fonctions seront remplacées par une vraie base de données en ligne. */
+/* Données partagées entre le studio (studio.html), l’espace restaurant (admin.html) et l’app client (index.html).
+   Les données sont enregistrées dans la base MySQL du serveur, via l’API PHP du dossier api/. */
 /* Plusieurs restaurants : chacun a ses données, choisies par ?r=slug dans l'adresse. */
 const QS=new URLSearchParams(location.search);
 const DEMO_SLUG='maison-braise';
@@ -81,15 +80,6 @@ function defaultDB(o={}){const demo=o.menu!=='vide';const so=demo?seedOrders():{
   orders:so.orders,seq:so.seq+40,
   resas:demo?[{id:'R1',date:dt.toISOString().slice(0,10),h:'20:00',n:4,z:'Terrasse',nom:'Koffi A.',tel:'07 00 00 00 00',ms:'Anniversaire',st:'attente',at:Date.now()-36e5},{id:'R2',date:dt.toISOString().slice(0,10),h:'13:00',n:2,z:'Salle',nom:'Aya N.',tel:'05 00 00 00 00',ms:'',st:'confirmée',at:Date.now()-72e5}]:[]}}
 function fixDB(d){const b=baseCfg();d.cfg=Object.assign(b,d.cfg);d.cfg.modules=Object.assign({promos:true,avis:true,galerie:true,resa:true},d.cfg.modules);d.cats=d.cats||[];d.prods=d.prods||[];d.promos=d.promos||[];d.gallery=d.gallery||[];d.reviews=d.reviews||[];d.orders=d.orders||[];d.resas=d.resas||[];return d}
-const dbExists=(slug=SLUG)=>slug===DEMO_SLUG||!!localStorage.getItem(keyOf(slug));
-function loadDB(key=DB_KEY){try{const d=JSON.parse(localStorage.getItem(key));if(d&&d.v===1)return fixDB(d)}catch(e){}const d=defaultDB();try{localStorage.setItem(key,JSON.stringify(d))}catch(e){}return d}
-function saveDB(d,key=DB_KEY){try{localStorage.setItem(key,JSON.stringify(d));return true}catch(e){alert('La mémoire du navigateur est pleine. Utilisez des photos plus légères ou supprimez-en quelques-unes.');return false}}
-function mutate(fn,key=DB_KEY){const d=loadDB(key);const r=fn(d);saveDB(d,key);return r}
-function resetDB(key=DB_KEY){localStorage.removeItem(key);return loadDB(key)}
-/* Studio RORO DEV : liste des restaurants et réglages de l'agence */
-function loadStudio(){let s=null;try{s=JSON.parse(localStorage.getItem(STUDIO_KEY))}catch(e){}if(!s||s.v!==1)s={v:1,pin:'0000',agence:'RORO DEV',support:'',slugs:[DEMO_SLUG]};return s}
-function saveStudio(s){try{localStorage.setItem(STUDIO_KEY,JSON.stringify(s))}catch(e){}}
-function studioSupport(){const s=loadStudio();return{agence:s.agence||'RORO DEV',wa:s.support||''}}
 
 const fmt=n=>Math.round(n||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g,' ')+' F';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -102,10 +92,6 @@ const inStock=p=>p&&p.dispo!==false&&(p.stock==null||p.stock>0);
 const toMin=t=>{const[h,m]=String(t||'0:0').split(':');return(+h)*60+(+m||0)};
 function isOpen(cfg){const n=new Date(),m=n.getHours()*60+n.getMinutes(),a=toMin(cfg.open),b=toMin(cfg.close);return b>a?(m>=a&&m<b):(m>=a||m<b)}
 const hLabel=t=>{const[h,m]=String(t).split(':');return(+h)+' h'+(m&&m!=='00'?' '+m:'')};
-/* Avancement automatique des commandes (mode démo) */
-function autoTick(){const d=loadDB();if(!d.cfg.auto)return false;let ch=false;const now=Date.now();
-  d.orders.forEach(o=>{if(o.st<0||o.st>=4)return;const k=AUTO_DELAYS.filter(x=>x<=now-o.at).length-1;if(k>o.st){o.st=k;ch=true}});
-  if(ch)saveDB(d);return ch}
 /* Réduit une photo envoyée (fichier) en JPEG léger */
 function readImage(file,max=900){return new Promise((res,rej)=>{if(!file||!/^image\//.test(file.type))return rej(new Error('Ce fichier n’est pas une image'));const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,max/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.78))};im.onerror=()=>rej(new Error('Image illisible'));im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)})}
 const ICONS={
@@ -155,3 +141,124 @@ copy:'M9 9h11v11H9zM5 15H4V4h11v1',
 };
 const ic=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24"><path d="${ICONS[n]||''}"/></svg>`;
 const icf=(n,c='')=>ic(n,'fill '+c);
+
+
+/* ===================== Connexion au serveur (API PHP + base MySQL) =====================
+   Les pages lisent les données en mémoire (loadDB) et les modifient (saveDB / mutate) comme avant.
+   Chaque modification est comparée à la version précédente et seules les différences partent
+   au serveur. Toutes les 4 secondes, on vérifie si un autre appareil a changé quelque chose. */
+const API='api/';
+const PAGE=(document.currentScript&&document.currentScript.dataset.page)||'client';
+const TOK_KEY='rorodevTok:'+SLUG;
+let CACHE={},QUEUE=[],BUSY=false;const UPLOADED=new Map();
+const SERVER={me:{studio:false,restos:[]},studio:{agence:'RORO DEV',support:''},rev:null};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const slugOfKey=k=>k.slice(keyOf('').length);
+const canon=v=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}':JSON.stringify(v===undefined?null:v);
+const same=(a,b)=>canon(a)===canon(b);
+function api(a,body){return fetch(API+'?a='+a,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-Roro':'1'},body:JSON.stringify(body||{})})
+  .then(async r=>{let j=null;try{j=await r.json()}catch(e){}if(!j){const e=new Error(r.ok?'Réponse illisible du serveur':'Serveur injoignable ('+r.status+')');e.status=r.status||0;e.setup=r.status===404;throw e}
+    if(!j.ok){const e=new Error(j.error||'Erreur');e.status=r.status;e.setup=!!j.setup;throw e}return j})}
+/* Jetons : permettent à un client de revoir SES commandes et réservations, et rien d'autre */
+function toks(){try{const t=JSON.parse(localStorage.getItem(TOK_KEY));if(t&&t.o)return t}catch(e){}return{o:{},r:{}}}
+function addTok(t,id,k){const x=toks();x[t]=x[t]||{};x[t][id]=k;try{localStorage.setItem(TOK_KEY,JSON.stringify(x))}catch(e){}}
+
+const dbExists=(slug=SLUG)=>!!CACHE[keyOf(slug)];
+function loadDB(key=DB_KEY){return CACHE[key]?clone(CACHE[key]):defaultDB({menu:'vide'})}
+function saveDB(d,key=DB_KEY){d=swapUploaded(clone(d));const old=CACHE[key];CACHE[key]=fixDB(clone(d));
+  if(!old)enqueue({t:'create',key,doc:d});else{const ops=diffDoc(old,d);if(ops.length)enqueue({t:'sync',key,ops})}return true}
+function mutate(fn,key=DB_KEY){const d=loadDB(key);const r=fn(d);saveDB(d,key);return r}
+function resetDB(key=DB_KEY){const d=defaultDB();CACHE[key]=clone(d);enqueue({t:'reset',key,doc:d});return loadDB(key)}
+function deleteResto(slug){delete CACHE[keyOf(slug)];enqueue({t:'delete',key:keyOf(slug)})}
+/* Studio RORO DEV */
+function loadStudio(){return{v:1,pin:'',agence:SERVER.studio.agence||'RORO DEV',support:SERVER.studio.support||'',slugs:Object.keys(CACHE).map(slugOfKey)}}
+function saveStudio(s){const b={};if(s.agence!==SERVER.studio.agence)b.agence=s.agence;if(s.support!==SERVER.studio.support)b.support=s.support;if(s.password)b.password=s.password;
+  if(!Object.keys(b).length)return;Object.assign(SERVER.studio,{agence:s.agence,support:s.support});enqueue({t:'studio',body:b})}
+function studioSupport(){return{agence:SERVER.studio.agence||'RORO DEV',wa:SERVER.studio.support||''}}
+/* Les commandes de démo avancent maintenant côté serveur */
+function autoTick(){return false}
+
+/* Différences entre deux versions d'un restaurant → opérations envoyées au serveur */
+function diffDoc(a,b){const ops=[],ca=a.cfg||{},cb=b.cfg||{},set={};
+  new Set([...Object.keys(ca),...Object.keys(cb)]).forEach(k=>{if(!same(ca[k],cb[k]))set[k]=cb[k]===undefined?null:cb[k]});
+  if(Object.keys(set).length)ops.push({k:'cfg',set});
+  ['cats','promos','gallery'].forEach(k=>{if(!same(a[k],b[k]))ops.push({k,v:b[k]||[]})});
+  [['prods','prod'],['orders','order'],['resas','resa'],['reviews','review']].forEach(([col,k])=>{
+    const A=new Map((a[col]||[]).map(x=>[String(x.id),x])),B=new Map((b[col]||[]).map(x=>[String(x.id),x]));
+    B.forEach((x,id)=>{const o=A.get(id);if(!o)return ops.push({k,id,add:x});const s={};
+      new Set([...Object.keys(o),...Object.keys(x)]).forEach(f=>{if(!same(o[f],x[f]))s[f]=x[f]===undefined?null:x[f]});
+      if(k==='prod'&&'stock' in s&&typeof o.stock==='number'&&typeof x.stock==='number')s._dstock=x.stock-o.stock;
+      if(Object.keys(s).length)ops.push({k,id,set:s})});
+    A.forEach((x,id)=>{if(!B.has(id))ops.push({k,id,del:1})});
+    if(k==='prod'){const nb=[...B.keys()],kept=nb.filter(id=>A.has(id)),was=[...A.keys()].filter(id=>B.has(id));if(kept.join('\n')!==was.join('\n')||kept.length!==nb.length)ops.push({k:'prodOrder',ids:nb})}});
+  return ops}
+
+/* File d'envoi : une modification à la fois, dans l'ordre, avec nouvel essai si la connexion coupe */
+function enqueue(job){QUEUE.push(job);flush()}
+async function flush(){if(BUSY)return;BUSY=true;
+  while(QUEUE.length){const job=QUEUE[0];
+    try{await runJob(job);QUEUE.shift();netBanner('')}
+    catch(e){if(!e.status){BUSY=false;netBanner('Connexion perdue : vos modifications seront envoyées dès son retour…');setTimeout(flush,4000);return}
+      QUEUE.shift();netBanner('Modification non enregistrée : '+e.message,true);await refresh(true).catch(()=>{})}}
+  BUSY=false}
+function swapUploaded(v){if(typeof v==='string')return UPLOADED.get(v)||v;if(Array.isArray(v))return v.map(swapUploaded);if(v&&typeof v==='object'){for(const k in v)v[k]=swapUploaded(v[k]);return v}return v}
+/* Les photos choisies sur l'appareil sont envoyées une par une avant la modification qui les utilise */
+async function uploadInline(job){const found=new Set();const walk=v=>{if(typeof v==='string'){if(v.startsWith('data:image/')&&!UPLOADED.has(v))found.add(v)}else if(v&&typeof v==='object')Object.values(v).forEach(walk)};
+  walk(job.ops||job.doc);for(const d of found){const j=await api('upload',{data:d});UPLOADED.set(d,j.url)}
+  if(job.ops)job.ops=swapUploaded(job.ops);if(job.doc)job.doc=swapUploaded(job.doc);if(CACHE[job.key])swapUploaded(CACHE[job.key])}
+async function runJob(job){const slug=job.key?slugOfKey(job.key):'';
+  if(job.t==='studio'){const j=await api('studio_save',job.body);SERVER.studio=j.studio;return}
+  if(job.t==='delete'){await api('resto_delete',{r:slug});return}
+  await uploadInline(job);
+  if(job.t==='create'){await api('resto_create',{slug,doc:job.doc});return}
+  if(job.t==='reset'){await api('resto_reset',{slug,doc:job.doc});return refresh(true)}
+  const T=toks();job.ops.forEach(o=>{if(o.k==='resa'&&o.set)o.tok=T.r[o.id]||''});
+  const j=await api('sync',{r:slug,ops:job.ops,tok:T});
+  Object.entries((j.tokens&&j.tokens.r)||{}).forEach(([id,k])=>addTok('r',id,k));
+  if(Object.keys((j.tokens&&j.tokens.r)||{}).length&&job.key===DB_KEY)return refresh(true);
+  takeDoc(job.key,j.doc,j.rev)}
+/* Remplace la copie locale par celle du serveur et prévient la page si quelque chose a changé */
+function takeDoc(key,doc,rev){if(QUEUE.some((j,i)=>i>0&&j.key===key))return;
+  const before=CACHE[key]?canon(CACHE[key]):'';CACHE[key]=swapUploaded(fixDB(doc));if(key===DB_KEY&&rev!=null)SERVER.rev=rev;
+  if(canon(CACHE[key])!==before)fire(key)}
+function fire(key){try{window.dispatchEvent(new StorageEvent('storage',{key}))}catch(e){}}
+async function loadDoc(notify){const j=await api('doc',{r:SLUG,tok:toks()});SERVER.me=j.me;SERVER.studio=j.studio;
+  if(!j.exists){if(CACHE[DB_KEY]){delete CACHE[DB_KEY];if(notify)fire(DB_KEY)}return}
+  if(notify)takeDoc(DB_KEY,j.doc,j.rev);else{CACHE[DB_KEY]=fixDB(j.doc);SERVER.rev=j.rev}}
+async function loadAll(notify){const j=await api('studio',{});SERVER.me=j.me;SERVER.studio=j.studio;if(!j.restos)return;SERVER.rev=j.rev;
+  const keys=new Set(Object.keys(j.restos).map(s=>keyOf(s)));let ch=false;
+  Object.keys(CACHE).forEach(k=>{if(!keys.has(k)){delete CACHE[k];ch=true}});
+  Object.entries(j.restos).forEach(([s,d])=>{const k=keyOf(s),b=CACHE[k]?canon(CACHE[k]):'';CACHE[k]=fixDB(d);if(canon(CACHE[k])!==b)ch=true});
+  if(notify&&ch)fire(STUDIO_KEY)}
+const refresh=notify=>PAGE==='studio'?loadAll(notify):loadDoc(notify);
+/* Temps réel : petit signal toutes les 4 s, rechargement complet seulement si quelque chose a changé */
+async function poll(){if(BUSY||QUEUE.length)return;if(document.hidden&&PAGE==='client')return;
+  try{if(PAGE==='studio'){if(!SERVER.me.studio)return;const j=await api('rev',{all:1});if(j.rev!==SERVER.rev)await loadAll(true)}
+    else{const j=await api('rev',{r:SLUG});if(j.rev!==SERVER.rev&&!BUSY&&!QUEUE.length)await loadDoc(true)}netBanner('')}
+  catch(e){if(!e.status)netBanner('Connexion perdue : nouvel essai…')}}
+function netBanner(t,err){let b=document.getElementById('netb');if(!t){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='netb';b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;max-width:92vw;padding:10px 16px;border-radius:12px;font:600 13px/1.35 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25);cursor:pointer';b.onclick=()=>b.remove();document.body.appendChild(b)}
+  b.style.background=err?'#b42318':'#1d1615';b.style.color='#fff';b.textContent=t;if(err){clearTimeout(b._t);b._t=setTimeout(()=>b.remove(),7000)}}
+
+/* Fonctions utilisées par les pages */
+const DATA={
+  me:()=>SERVER.me,
+  authed:()=>PAGE==='studio'?!!SERVER.me.studio:(!!SERVER.me.studio||SERVER.me.restos.includes(SLUG)),
+  async login(kind,cred){const j=await api('login',Object.assign({kind,r:SLUG},cred));SERVER.me=j.me;await refresh(false);return true},
+  async logout(kind){try{const j=await api('logout',{kind,r:SLUG});SERVER.me=j.me}catch(e){}await refresh(false).catch(()=>{})},
+  /* Commande client : le serveur vérifie le stock, recalcule le total et attribue le numéro */
+  async placeOrder(o){while(BUSY||QUEUE.length)await new Promise(r=>setTimeout(r,150));
+    const j=await api('order',{r:SLUG,order:o,tok:toks()});addTok('o',j.order.id,j.token);await loadDoc(false).catch(()=>{CACHE[DB_KEY]=fixDB(j.doc)});
+    const c=CACHE[DB_KEY];if(c&&!c.orders.some(x=>x.id===j.order.id))c.orders.unshift(j.order);SERVER.rev=null;return j.order},
+  refresh,
+};
+
+/* Démarrage : on charge les données, puis on lance le code de la page (script type="text/x-app") */
+const BOOT=window.RORO_NOBOOT?Promise.resolve():refresh(false);
+function startApp(){document.querySelectorAll('script[type="text/x-app"]').forEach(s=>{const n=document.createElement('script');n.text=s.textContent;s.replaceWith(n)});setInterval(poll,4000)}
+function bootError(e){const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#f6f1ea;font:15px/1.5 system-ui,sans-serif;color:#1d1615;padding:24px;text-align:center;z-index:99999';
+  box.innerHTML=e&&e.setup?`<div><h2 style="margin-bottom:8px">Site pas encore installé</h2><p>La base de données n’est pas encore configurée.</p><p style="margin-top:14px"><a href="install.html" style="color:#8c1d24;font-weight:700">Ouvrir l’installation</a></p></div>`
+  :`<div><h2 style="margin-bottom:8px">Connexion impossible</h2><p>${esc(e&&e.message||'Vérifiez votre connexion internet.')}</p><button style="margin-top:16px;padding:12px 22px;border:0;border-radius:12px;background:#1d1615;color:#fff;font-weight:700;cursor:pointer" onclick="location.reload()">Réessayer</button></div>`;
+  document.body.appendChild(box)}
+if(!window.RORO_NOBOOT){const domReady=new Promise(r=>document.readyState==='loading'?document.addEventListener('DOMContentLoaded',r):r());
+  Promise.all([BOOT,domReady]).then(startApp).catch(e=>domReady.then(()=>bootError(e)))}

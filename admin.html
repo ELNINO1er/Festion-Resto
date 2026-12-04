@@ -154,8 +154,8 @@ table.t{width:100%;border-collapse:collapse;background:#fff}
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="bulk" id="bulk"></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=3"></script>
-<script>
+<script src="data.js?v=4" data-page="admin"></script>
+<script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const AUTH='rorodevAdmin:'+SLUG;
 let DB=dbExists()?loadDB():defaultDB({menu:'vide'}),page='dash',dcat='all',dtab='pop',mcat='all',mq='',ohist=false,hq='',hper='7',hst='all',rfilter='attente',avf='all',cq='',sel=new Set(),known=new Set(DB.orders.map(o=>o.id)),fresh=new Set();
@@ -187,8 +187,11 @@ function login(){applyBrand();
   const ins=$$('#pin input');ins[0].focus();
   ins.forEach((inp,i)=>{inp.oninput=()=>{const v=inp.value.replace(/\D/g,'');if(v.length>1){v.split('').slice(0,4-i).forEach((ch,k)=>ins[i+k].value=ch);ins[Math.min(3,i+v.length-1)].focus()}else{inp.value=v;if(v&&i<3)ins[i+1].focus()}if(ins.every(x=>x.value))tryPin()};
     inp.onkeydown=e=>{if(e.key==='Backspace'&&!inp.value&&i)ins[i-1].focus();if(e.key==='Enter')tryPin()}})}
-function tryPin(){DB=loadDB();const v=$$('#pin input').map(x=>x.value).join('');if(v===String(DB.cfg.pin||'1234')){sessionStorage.setItem(AUTH,'1');unlockAudio();shell()}else{const p=$('#pin');p.classList.remove('shake');void p.offsetWidth;p.classList.add('shake');$$('#pin input').forEach(x=>x.value='');$$('#pin input')[0].focus()}}
-function logout(){sessionStorage.removeItem(AUTH);login()}
+let pinBusy=false;
+function tryPin(){const v=$$('#pin input').map(x=>x.value).join('');if(v.length<4||pinBusy)return;pinBusy=true;
+  DATA.login('admin',{pin:v}).then(()=>{pinBusy=false;DB=loadDB();known=new Set(DB.orders.map(o=>o.id));unlockAudio();shell()})
+  .catch(e=>{pinBusy=false;const p=$('#pin');p.classList.remove('shake');void p.offsetWidth;p.classList.add('shake');$$('#pin input').forEach(x=>x.value='');$$('#pin input')[0].focus();if(e.status!==401)toast(esc(e.message))})}
+function logout(){DATA.logout('admin').then(()=>{DB=loadDB();login()})}
 
 /* ========== Son ========== */
 let AC;function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}
@@ -475,9 +478,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 const SUSP=['Compte suspendu','Votre application est momentanément désactivée. Contactez votre conseiller pour la réactiver.'];
 function onChange(){const prev=DB;DB=loadDB();
   if(DB.cfg.actif===false){applyBrand();return blocked(...SUSP)}
-  if(prev.cfg.actif===false||JSON.stringify(prev.cfg.modules)!==JSON.stringify(DB.cfg.modules)||prev.cfg.logo!==DB.cfg.logo||prev.cfg.nom!==DB.cfg.nom||prev.cfg.col!==DB.cfg.col||prev.cfg.cover!==DB.cfg.cover){if(sessionStorage.getItem(AUTH))shell();else login();return}
+  if(prev.cfg.actif===false||JSON.stringify(prev.cfg.modules)!==JSON.stringify(DB.cfg.modules)||prev.cfg.logo!==DB.cfg.logo||prev.cfg.nom!==DB.cfg.nom||prev.cfg.col!==DB.cfg.col||prev.cfg.cover!==DB.cfg.cover){if(DATA.authed())shell();else login();return}
   const news=DB.orders.filter(o=>!known.has(o.id));news.forEach(o=>{known.add(o.id);fresh.add(o.id)});
-  if(news.length&&sessionStorage.getItem(AUTH)){beep();toast(`Nouvelle commande #${esc(news[0].id)} · ${fmt(news[0].T.tot)}`)}
+  if(news.length&&DATA.authed()){beep();toast(`Nouvelle commande #${esc(news[0].id)} · ${fmt(news[0].T.tot)}`)}
   const newR=DB.resas.filter(r=>!prev.resas.some(x=>x.id===r.id));if(newR.length&&!news.length){beep();toast('Nouvelle demande de réservation')}
   if(!$('#pg'))return;updCounts();
   const busy=$('#scrim').classList.contains('on')||sel.size||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
@@ -487,7 +490,7 @@ setInterval(()=>{if(dbExists()&&autoTick())onChange()},2000);
 
 if(!dbExists())blocked('Restaurant introuvable','Ce lien ne correspond à aucun restaurant. Vérifiez l’adresse reçue.');
 else if(DB.cfg.actif===false){applyBrand();blocked(...SUSP)}
-else sessionStorage.getItem(AUTH)?shell():login();
+else DATA.authed()?shell():login();
 </script>
 </body>
 </html>

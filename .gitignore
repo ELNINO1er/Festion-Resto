@@ -1,1 +1,8 @@
 .DS_Store
+video/*.mp4
+# Photos envoyées par les restaurants (restent sur le serveur)
+uploads/*
+!uploads/.htaccess
+# Accès à la base : jamais sur GitHub
+roro-config.php
+api/config.php

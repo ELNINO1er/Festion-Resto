@@ -1,0 +1,7 @@
+# Photos envoyées par les restaurants : jamais de code exécuté ici
+Options -Indexes
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar
+RemoveType .php .phtml .phar
+<FilesMatch "\.(php|phtml|phar|php[0-9]|htaccess|html?|js|svg)$">
+  Require all denied
+</FilesMatch>

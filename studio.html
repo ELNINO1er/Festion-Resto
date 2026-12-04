@@ -84,8 +84,8 @@
 <div class="sidescrim" onclick="document.body.classList.remove('menu-on')"></div>
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=3"></script>
-<script>
+<script src="data.js?v=4" data-page="studio"></script>
+<script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const COLORS=['#8c1d24','#e8552a','#c2410c','#b45309','#15803d','#0f766e','#1d4ed8','#6d28d9','#be185d','#1c1917'];
 const LIB=['grill','poulet-oignons','poulet-frites','mixte','garba','attieke','attieke-poisson','kedjenou','tilapia','alloco','dodo-grill','cheeseburger','burger-frites','chicken-burger','margherita','napoletana','pepperoni','kefta','soya','wings','fondant','salade-fruits','sorbet-bissap','bissap','gingembre','orange'];
@@ -105,11 +105,11 @@ function restos(){return ST.slugs.filter(s=>dbExists(s)).map(s=>{const db=loadDB
 
 /* ===== Connexion ===== */
 function login(){$('#root').innerHTML=`<div class="login"><div class="lcard fade"><div class="lg" style="background:var(--ink)">RD</div><h1>Studio ${esc(ST.agence)}</h1><p>Création et personnalisation des apps restaurant</p>
-  <div class="pin" id="pin">${[0,1,2,3].map(i=>`<input inputmode="numeric" type="password" data-i="${i}">`).join('')}</div>
-  <button class="btn lg block" onclick="tryPin()">Entrer</button><p class="hint">Code de démonstration : <b>0000</b> (à changer dans Réglages)</p></div></div>`;
-  const ins=$$('#pin input');ins[0].focus();
-  ins.forEach((inp,i)=>{inp.oninput=()=>{const v=inp.value.replace(/\D/g,'');if(v.length>1){v.split('').slice(0,4-i).forEach((ch,k)=>ins[i+k].value=ch);ins[Math.min(3,i+v.length-1)].focus()}else{inp.value=v;if(v&&i<3)ins[i+1].focus()}if(ins.every(x=>x.value))tryPin()};inp.onkeydown=e=>{if(e.key==='Backspace'&&!inp.value&&i)ins[i-1].focus();if(e.key==='Enter')tryPin()}})}
-function tryPin(){const v=$$('#pin input').map(x=>x.value).join('');if(v===String(ST.pin)){sessionStorage.setItem(SKEY,'1');shell()}else{const p=$('#pin');p.classList.remove('shake');void p.offsetWidth;p.classList.add('shake');$$('#pin input').forEach(x=>x.value='');$$('#pin input')[0].focus()}}
+  <label class="fl" style="text-align:left;margin:22px 0 14px"><span>Mot de passe du studio</span><input id="pw" type="password" autocomplete="current-password" placeholder="••••••••"></label>
+  <button class="btn lg block" id="pwB" onclick="tryPin()">Entrer</button><p class="hint" id="pwE"></p></div></div>`;
+  const pw=$('#pw');pw.focus();pw.onkeydown=e=>{if(e.key==='Enter')tryPin()}}
+function tryPin(){const pw=$('#pw'),b=$('#pwB');if(!pw.value||b.disabled)return;b.disabled=true;
+  DATA.login('studio',{password:pw.value}).then(()=>{ST=loadStudio();shell()}).catch(e=>{b.disabled=false;pw.value='';pw.classList.remove('err');void pw.offsetWidth;pw.classList.add('err');$('#pwE').textContent=e.message;pw.focus()})}
 
 /* ===== Structure ===== */
 function shell(){$('#root').innerHTML=`<div class="layout"><aside class="side"><div class="brand"><span class="bl" style="background:var(--ink)">RD</span><span><b>${esc(ST.agence)} <em>Studio</em></b><small>Gestion des restaurants</small></span></div>
@@ -117,7 +117,7 @@ function shell(){$('#root').innerHTML=`<div class="layout"><aside class="side"><
   <button class="nav" data-p="new" onclick="newResto()">${ic('plus','sm')} Nouveau restaurant</button>
   <button class="nav" data-p="settings" onclick="nav('settings')">${ic('settings','sm')} Réglages du studio</button>
   <div class="help"><b>Comment ça marche ?</b><p>1. Créez le restaurant ici (nom, couleur, logo, formule).<br>2. Envoyez au gérant ses deux liens et son code.<br>3. Il ajoute ses plats, photos, prix et stock depuis son espace.</p></div>
-  <button class="nav" style="margin:12px 0 0" onclick="sessionStorage.removeItem(SKEY);login()">${ic('logout','sm')} Se déconnecter</button></aside>
+  <button class="nav" style="margin:12px 0 0" onclick="DATA.logout('studio').then(login)">${ic('logout','sm')} Se déconnecter</button></aside>
   <main class="main"><div class="topb"><button class="ib burger" onclick="document.body.classList.add('menu-on')">${ic('grid','sm')}</button><div><h1 id="ttl"></h1><div class="sub" id="tsub"></div></div><div class="acts"><button class="btn" onclick="newResto()">${ic('plus','sm')} <span class="hide-m">Nouveau restaurant</span></button></div></div><div id="pg"></div></main></div>`;
   nav(page)}
 function nav(p){page=p;document.body.classList.remove('menu-on');$$('.nav[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===p||(p==='edit'&&b.dataset.p==='list')||(p==='done'&&b.dataset.p==='new')));ST=loadStudio();
@@ -147,12 +147,12 @@ function menuR(btn,slug){$$('.drop-m').forEach(m=>m.remove());const c=loadDB(key
 function setCfgOf(slug,fn,msg){mutate(d=>fn(d.cfg),keyOf(slug));if(msg)toast(msg);nav(page)}
 function toggleActif(slug){const on=loadDB(keyOf(slug)).cfg.actif===false;setCfgOf(slug,c=>c.actif=on,on?'Restaurant réactivé':'Restaurant suspendu : l’app affiche « service indisponible »')}
 function toggleDemo(slug){setCfgOf(slug,c=>c.auto=!c.auto,'Mode démo modifié')}
-function uniqueSlug(base){let s=slugify(base),k=2;while(ST.slugs.includes(s)||localStorage.getItem(keyOf(s)))s=slugify(base)+'-'+k++;return s}
+function uniqueSlug(base){let s=slugify(base),k=2;while(ST.slugs.includes(s)||dbExists(s))s=slugify(base)+'-'+k++;return s}
 function dupResto(slug){const db=loadDB(keyOf(slug));const s=uniqueSlug(db.cfg.nom+' copie');db.cfg.nom+=' (copie)';db.orders=[];db.resas=[];db.cfg.created=Date.now();saveDB(db,keyOf(s));ST.slugs.push(s);saveStudio(ST);toast('Restaurant dupliqué');nav('list')}
 function exportResto(slug){const blob=new Blob([JSON.stringify({type:'rorodev-resto',slug,db:loadDB(keyOf(slug))})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=slug+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function importResto(f){if(!f)return;const fr=new FileReader();fr.onload=()=>{try{const j=JSON.parse(fr.result);if(j.type!=='rorodev-resto'||!j.db||!j.db.cfg)throw 0;const s=uniqueSlug(j.slug||j.db.cfg.nom);saveDB(fixDB(j.db),keyOf(s));ST.slugs.push(s);saveStudio(ST);toast('Restaurant importé : '+esc(j.db.cfg.nom));nav('list')}catch(e){toast('Fichier non reconnu')}};fr.readAsText(f)}
 function askDel(slug){const c=loadDB(keyOf(slug)).cfg;modal(`<h2>Supprimer « ${esc(c.nom)} » ?</h2><p class="sub">Son app, son menu, ses photos et ses commandes seront effacés de ce navigateur. Pensez à l’exporter avant.</p><div class="mft"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn ghost" onclick="exportResto('${slug}')">Exporter d’abord</button><button class="btn red" onclick="delResto('${slug}')">Supprimer</button></div>`)}
-function delResto(slug){localStorage.removeItem(keyOf(slug));ST.slugs=ST.slugs.filter(s=>s!==slug);saveStudio(ST);closeModal();toast('Restaurant supprimé');nav('list')}
+function delResto(slug){deleteResto(slug);ST.slugs=ST.slugs.filter(s=>s!==slug);saveStudio(ST);closeModal();toast('Restaurant supprimé');nav('list')}
 
 /* ===== Création / personnalisation ===== */
 function newResto(){F={slug:'',nom:'',slo:'',cuisine:'Grillades',gerant:'',telGerant:'',wa:'',col:'#8c1d24',logo:'',cover:'grill',menu:'vide',plan:'Pro',tarif:PLANS.Pro.tarif,echeance:isoIn(30),modules:{...PLANS.Pro.modules},auto:false,actif:true,pin:String(1000+Math.floor(Math.random()*9000))};nav('new')}
@@ -223,14 +223,14 @@ function copy(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.r
 /* ===== Réglages du studio ===== */
 function rSettings(pg){pg.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(380px,1fr));align-items:start">
   <div class="card"><h3>Votre agence</h3><div class="fg"><label class="fl full"><span>Nom de l’agence</span><input id="sAg" value="${esc(ST.agence)}"></label><label class="fl full"><span>WhatsApp support</span><input id="sSup" value="${esc(ST.support)}" placeholder="225 07 00 00 00 00"><div class="help2">Affiché dans l’espace de chaque restaurant (« Besoin d’aide ? »).</div></label>
-  <label class="fl"><span>Code du studio</span><input id="sPin" inputmode="numeric" maxlength="4" value="${esc(ST.pin)}"></label></div><button class="btn" style="margin-top:14px" onclick="saveSt()">Enregistrer</button></div>
-  <div class="card"><h3>Sauvegardes</h3><p class="mut" style="font-size:13px;margin-bottom:12px">Les données de ce prototype sont dans ce navigateur. Exportez chaque restaurant (menu ⋯ d’une carte) pour le garder ou le déplacer.</p>
+  <label class="fl full"><span>Nouveau mot de passe du studio</span><input id="sPin" type="password" autocomplete="new-password" placeholder="Laisser vide pour ne pas changer"><div class="help2">8 caractères minimum.</div></label></div><button class="btn" style="margin-top:14px" onclick="saveSt()">Enregistrer</button></div>
+  <div class="card"><h3>Sauvegardes</h3><p class="mut" style="font-size:13px;margin-bottom:12px">Les données sont enregistrées dans la base MySQL du serveur. Vous pouvez aussi exporter un restaurant (menu ⋯ d’une carte) pour en garder une copie.</p>
   <div class="row2"><div><b>Remettre la démo à zéro</b><small>Recrée Maison Braise avec son menu et ses commandes d’exemple</small></div><button class="btn red sm" onclick="resetDemo()">Réinitialiser</button></div></div></div>`}
-function saveSt(){const pin=$('#sPin').value.trim();if(!/^\d{4}$/.test(pin)){$('#sPin').classList.add('err');return toast('4 chiffres')}ST=loadStudio();ST.agence=$('#sAg').value.trim()||'RORO DEV';ST.support=$('#sSup').value.trim();ST.pin=pin;saveStudio(ST);toast('Réglages enregistrés');shell()}
+function saveSt(){const pw=$('#sPin').value;if(pw&&pw.length<8){$('#sPin').classList.add('err');return toast('8 caractères minimum')}ST=loadStudio();ST.agence=$('#sAg').value.trim()||'RORO DEV';ST.support=$('#sSup').value.trim();ST.password=pw;saveStudio(ST);delete ST.password;toast('Réglages enregistrés');shell()}
 function resetDemo(){resetDB(keyOf(DEMO_SLUG));ST=loadStudio();if(!ST.slugs.includes(DEMO_SLUG)){ST.slugs.unshift(DEMO_SLUG);saveStudio(ST)}toast('Démo Maison Braise réinitialisée')}
 
-if(!localStorage.getItem(STUDIO_KEY))saveStudio(ST);
-sessionStorage.getItem(SKEY)?shell():login();
+addEventListener('storage',e=>{if(e.key!==STUDIO_KEY||!DATA.authed())return;ST=loadStudio();const busy=$('#scrim').classList.contains('on')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));if(page==='list'&&!busy)nav('list')});
+DATA.authed()?shell():login();
 </script>
 </body>
 </html>
