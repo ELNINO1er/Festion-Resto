@@ -109,11 +109,22 @@ function hit(string $scope): void { db()->prepare('INSERT INTO throttle (ip,scop
 
 /* ---------- Rôles ---------- */
 function role(): string { return !empty($_SESSION['studio']) ? 'studio' : 'client'; }
+/* Session gérant liée au code : si le code change, les anciennes connexions sont coupées */
+function pinPrint(string $slug, string $pin): string { return substr(hash('sha256', $slug . '|' . $pin), 0, 24); }
+function mgrSlugs(): array {
+  $out = [];
+  foreach (($_SESSION['mgr'] ?? []) as $slug => $fp) {
+    $r = resto((string)$slug);
+    $pin = $r ? (string)(jd($r['cfg'])['pin'] ?? '') : '';
+    if ($pin !== '' && hash_equals(pinPrint((string)$slug, $pin), (string)$fp)) $out[] = (string)$slug;
+  }
+  return $out;
+}
 function roleFor(string $slug): string {
   if (!empty($_SESSION['studio'])) return 'studio';
-  return in_array($slug, $_SESSION['restos'] ?? [], true) ? 'admin' : 'client';
+  return in_array($slug, mgrSlugs(), true) ? 'admin' : 'client';
 }
-function me(): array { return ['studio' => !empty($_SESSION['studio']), 'restos' => array_values($_SESSION['restos'] ?? [])]; }
+function me(): array { return ['studio' => !empty($_SESSION['studio']), 'restos' => mgrSlugs()]; }
 function needStudio(): void { if (role() !== 'studio') fail('Connectez-vous au studio', 401); }
 
 /* ---------- Restaurants ---------- */

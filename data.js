@@ -246,6 +246,7 @@ const DATA={
   authed:()=>PAGE==='studio'?!!SERVER.me.studio:(!!SERVER.me.studio||SERVER.me.restos.includes(SLUG)),
   async login(kind,cred){const j=await api('login',Object.assign({kind,r:SLUG},cred));SERVER.me=j.me;await refresh(false);return true},
   async logout(kind){try{const j=await api('logout',{kind,r:SLUG});SERVER.me=j.me}catch(e){}await refresh(false).catch(()=>{})},
+  async changePin(current,pin){const j=await api('admin_pin',{r:SLUG,current,pin});SERVER.me=j.me;await refresh(false).catch(()=>{});return true},
   /* Commande client : le serveur vérifie le stock, recalcule le total et attribue le numéro */
   async placeOrder(o){while(BUSY||QUEUE.length)await new Promise(r=>setTimeout(r,150));
     const j=await api('order',{r:SLUG,order:o,tok:toks()});addTok('o',j.order.id,j.token);await loadDoc(false).catch(()=>{CACHE[DB_KEY]=fixDB(j.doc)});

@@ -154,7 +154,7 @@ table.t{width:100%;border-collapse:collapse;background:#fff}
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="bulk" id="bulk"></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=4" data-page="admin"></script>
+<script src="data.js?v=5" data-page="admin"></script>
 <script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const AUTH='rorodevAdmin:'+SLUG;
@@ -461,9 +461,21 @@ function rSettings(pg){const c=DB.cfg,sup=studioSupport();const L=[['Lien de vot
    <label class="fl"><span>Frais de service (F)</span><input type="number" min="0" step="100" value="${c.fraisServ}" onchange="setCfg('fraisServ',Math.max(0,+this.value||0))"></label>
    <label class="fl full"><span>Quartiers livrés (un par ligne)</span><textarea style="height:140px" onchange="setCfg('zones',this.value.split('\\n').map(s=>s.trim()).filter(Boolean))">${esc(c.zones.join('\n'))}</textarea></label></div></div>
   <div class="card"><h3>Moyens de paiement</h3>${PAYS.map(([k,n,,col,l])=>`<div class="row2"><span style="display:flex;gap:10px;align-items:center"><span style="width:34px;height:34px;border-radius:10px;background:${col};color:${k==='mtn'?'#222':'#fff'};display:grid;place-items:center;font-weight:800;font-size:11px">${l}</span>${n}</span><span class="sw ${c.pays[k]!==false?'on':''}" onclick="togMap('pays','${k}')"></span></div>`).join('')}</div>
+  <div class="card"><h3>Code d’accès</h3>${SLUG===DEMO_SLUG&&!DATA.me().studio?`<p class="mut" style="font-size:13px">Sur la démonstration, le code reste 1234.</p>`:`<p class="mut" style="font-size:13px;margin-bottom:6px">Le code à 4 chiffres qui ouvre cet espace. Après un changement, les autres appareils connectés sont déconnectés.</p>
+   <div class="fg"><label class="fl full"><span>Code actuel</span><input id="pcO" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password"></label>
+   <label class="fl"><span>Nouveau code</span><input id="pcN" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>
+   <label class="fl"><span>Confirmer</span><input id="pcC" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label></div>
+   <button class="btn" style="margin-top:12px" id="pcB" onclick="changePin()">${ic('check','sm')} Changer le code</button>
+   <div class="help2" style="margin-top:8px">Code oublié ? ${esc(sup.agence)} peut le réinitialiser.</div>`}</div>
   <div class="card links"><h3>Liens à partager</h3>${L.map(([l,u])=>`<small>${l}</small><div class="l"><code>${esc(u)}</code><button class="ib sm" onclick="copy('${esc(u)}')">${ic('copy','xs')}</button><a class="ib sm" href="${esc(u)}" target="_blank" rel="noopener">${ic('eye','xs')}</a></div>`).join('')}
    <small>Lien d’une table (pour le QR code posé sur la table)</small><div style="display:flex;gap:8px;margin-top:4px"><input id="tbN" class="inp" style="width:90px" type="number" min="1" value="1"><button class="btn ghost" onclick="copy(new URL(withR('index.html',SLUG,'table='+($('#tbN').value||1)),location.href).href)">${ic('copy','sm')} Copier le lien de la table</button></div>
    <p class="mut" style="font-size:12px;margin-top:12px">Cet espace a sa propre adresse protégée par code : ne la donnez pas aux clients.</p></div></div>`}
+function changePin(){const o=$('#pcO'),n=$('#pcN'),c=$('#pcC'),b=$('#pcB');[o,n,c].forEach(x=>x.classList.remove('err'));
+  if(!/^\d{4}$/.test(o.value)){o.classList.add('err');return toast('Saisissez votre code actuel')}
+  if(!/^\d{4}$/.test(n.value)){n.classList.add('err');return toast('Le nouveau code doit faire 4 chiffres')}
+  if(n.value!==c.value){c.classList.add('err');return toast('Les deux nouveaux codes sont différents')}
+  b.disabled=true;DATA.changePin(o.value,n.value).then(()=>{[o,n,c].forEach(x=>x.value='');b.disabled=false;toast('Code modifié. Les autres appareils devront se reconnecter.')})
+  .catch(e=>{b.disabled=false;(e.status===403?o:n).classList.add('err');toast(esc(e.message))})}
 function setCfg(k,v){save(d=>{d.cfg[k]=v},'Enregistré')}
 function togMap(m,k){const cur=DB.cfg[m];const on=Object.keys(cur).filter(x=>cur[x]!==false);if(cur[k]!==false&&on.length<2)return toast('Gardez au moins une option active');save(d=>{d.cfg[m][k]=d.cfg[m][k]===false},'Enregistré');render()}
 function copy(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Lien copié')).catch(()=>prompt('Copiez ce lien',u))}
@@ -477,6 +489,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 /* ========== Temps réel ========== */
 const SUSP=['Compte suspendu','Votre application est momentanément désactivée. Contactez votre conseiller pour la réactiver.'];
 function onChange(){const prev=DB;DB=loadDB();
+  if($('#pg')&&!DATA.authed()){toast('Code modifié : reconnectez-vous');return login()}
   if(DB.cfg.actif===false){applyBrand();return blocked(...SUSP)}
   if(prev.cfg.actif===false||JSON.stringify(prev.cfg.modules)!==JSON.stringify(DB.cfg.modules)||prev.cfg.logo!==DB.cfg.logo||prev.cfg.nom!==DB.cfg.nom||prev.cfg.col!==DB.cfg.col||prev.cfg.cover!==DB.cfg.cover){if(DATA.authed())shell();else login();return}
   const news=DB.orders.filter(o=>!known.has(o.id));news.forEach(o=>{known.add(o.id);fresh.add(o.id)});

@@ -57,7 +57,7 @@ try {
       if ($pin === '' || !hash_equals($pin, (string)($in['pin'] ?? ''))) { hit($scope); fail('Code incorrect', 401); }
       if (($cfg['actif'] ?? true) === false) fail('Compte suspendu', 403);
       session_regenerate_id(true);
-      $_SESSION['restos'] = array_values(array_unique(array_merge($_SESSION['restos'] ?? [], [$r['slug']])));
+      $_SESSION['mgr'][$r['slug']] = pinPrint($r['slug'], $pin);
       out(['ok' => true, 'me' => me()]);
     }
     fail('Connexion inconnue');
@@ -65,7 +65,30 @@ try {
   case 'logout': {
     $kind = $in['kind'] ?? '';
     if ($kind === 'studio') unset($_SESSION['studio']);
-    elseif ($kind === 'admin') $_SESSION['restos'] = array_values(array_diff($_SESSION['restos'] ?? [], [$in['r'] ?? '']));
+    elseif ($kind === 'admin') unset($_SESSION['mgr'][cleanSlug((string)($in['r'] ?? ''))]);
+    out(['ok' => true, 'me' => me()]);
+  }
+
+  /* ---------- Le gérant change son code d'accès ---------- */
+  case 'admin_pin': {
+    $r = resto($in['r'] ?? '');
+    if (!$r) fail('Restaurant introuvable', 404);
+    $role = roleFor($r['slug']);
+    if ($role === 'client') fail('Reconnectez-vous à votre espace', 401);
+    if ($r['slug'] === DEMO_SLUG && $role !== 'studio') fail('Le code de la démonstration ne peut pas être changé');
+    $scope = 'pin-' . $r['slug'];
+    throttle($scope, 8, 900, 'Trop d’essais. Réessayez dans 15 minutes.');
+    $cfg = jd($r['cfg']);
+    $old = (string)($cfg['pin'] ?? '');
+    $new = (string)($in['pin'] ?? '');
+    if (!hash_equals($old, (string)($in['current'] ?? ''))) { hit($scope); fail('Code actuel incorrect', 403); }
+    if (!preg_match('/^\d{4}$/', $new)) fail('Le nouveau code doit faire 4 chiffres');
+    if ($new === $old) fail('Choisissez un code différent de l’actuel');
+    if (in_array($new, ['0000', '1111', '1234', '4321', '2222', '9999', '1212', '0123', '2580'], true) || count(array_unique(str_split($new))) === 1) fail('Ce code est trop facile à deviner. Choisissez-en un autre.');
+    $cfg['pin'] = $new;
+    db()->prepare('UPDATE restaurants SET cfg=?, rev=rev+1 WHERE id=?')->execute([je((object)$cfg), $r['id']]);
+    bumpStudio();
+    if ($role === 'admin') $_SESSION['mgr'][$r['slug']] = pinPrint($r['slug'], $new);   // cet appareil reste connecté, les autres sont déconnectés
     out(['ok' => true, 'me' => me()]);
   }
 
@@ -84,7 +107,7 @@ try {
     out(['ok' => true, 'rev' => (int)$r['rev'], 'tokens' => $res, 'doc' => docFor($r, roleFor($r['slug']), $in['tok'] ?? [])]);
   }
   case 'upload': {
-    if (role() === 'client' && empty($_SESSION['restos'])) fail('Connectez-vous pour envoyer des photos', 401);
+    if (role() === 'client' && !mgrSlugs()) fail('Connectez-vous pour envoyer des photos', 401);
     throttle('upload', 300, 3600, 'Trop de photos envoyées. Réessayez plus tard.');
     hit('upload');
     out(['ok' => true, 'url' => saveImage((string)($in['data'] ?? ''))]);
