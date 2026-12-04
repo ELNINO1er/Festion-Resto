@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Studio RORO DEV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ui.css?v=3">
+<style>
+:root{--p:#e8552a}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.rc{background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;transition:box-shadow .25s,transform .25s}
+.rc:hover{box-shadow:0 14px 40px rgba(30,20,10,.08);transform:translateY(-2px)}
+.rc .cv{height:110px;position:relative;background:#ddd center/cover}
+.rc .cv::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(0,0,0,.45))}
+.rc .cv .st{position:absolute;top:10px;right:10px;z-index:1}
+.rc .lg{width:58px;height:58px;border-radius:50%;border:4px solid #fff;margin:-30px 0 0 16px;position:relative;z-index:2;display:grid;place-items:center;color:#fff;font-weight:800;overflow:hidden;background:var(--c)}
+.rc .lg img{width:100%;height:100%;object-fit:cover}
+.rc .bd{padding:8px 16px 14px;flex:1}
+.rc .bd b{font-size:16px;display:flex;align-items:center;gap:8px}
+.rc .bd b i{width:12px;height:12px;border-radius:50%;background:var(--c);display:inline-block}
+.rc .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.rc .meta div{background:var(--soft);border-radius:12px;padding:8px 10px}
+.rc .meta b{font-size:14px;display:block}.rc .meta small{font-size:11px;color:var(--mut)}
+.rc .ft{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center;flex-wrap:wrap}
+.rc.off .cv{filter:grayscale(1)}
+.rc .pin{font-size:12px;color:var(--mut);margin-top:8px;display:flex;gap:10px;flex-wrap:wrap}
+.rc .pin code{font-weight:700;color:var(--ink);font-family:inherit}
+/* formulaire + aperçu */
+.wz{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.step{background:#fff;border:1px solid var(--line);border-radius:20px;padding:20px;margin-bottom:16px}
+.step h3{font-size:15.5px;font-weight:700;display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.step h3 .n{width:28px;height:28px;border-radius:9px;background:var(--ink);color:#fff;font-size:13px;display:grid;place-items:center}
+.lib{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-top:10px;scrollbar-width:thin}
+.lib button{flex:none;width:62px;height:62px;border-radius:12px;overflow:hidden;border:2px solid transparent}
+.lib button.on{border-color:var(--ink)}
+.lib img{width:100%;height:100%;object-fit:cover}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.opt{border:1.5px solid var(--line);border-radius:16px;padding:14px;text-align:left;transition:all .2s;background:#fff}
+.opt:hover{border-color:#d9c9bf}
+.opt.on{border-color:var(--ink);box-shadow:0 0 0 3px rgba(28,25,23,.08)}
+.opt b{display:block;font-size:14px}.opt small{color:var(--mut);font-size:12px;display:block;margin-top:2px;line-height:1.4}
+.opt .px{font-size:17px;font-weight:800;margin-top:8px;display:block}
+.opts.two{grid-template-columns:repeat(2,1fr)}
+.mods{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
+.pvw{position:sticky;top:90px}
+.pv{--c:#8c1d24;width:300px;height:610px;margin:0 auto;border-radius:44px;background:#111;padding:10px;box-shadow:0 30px 70px rgba(30,20,10,.25)}
+.pv .sc{width:100%;height:100%;border-radius:35px;overflow:hidden;background:#f6f1ea;position:relative;font-size:11px}
+.pv .cv{height:150px;background:#ccc center/cover;position:relative;border-radius:0 0 24px 24px}
+.pv .cv::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(0,0,0,.35),transparent 50%)}
+.pv .op{position:absolute;top:30px;left:14px;background:#fff;border-radius:10px;padding:3px 8px;font-weight:600;font-size:9.5px;z-index:1}
+.pv .lo{width:66px;height:66px;border-radius:50%;background:#fff;padding:4px;margin:-36px auto 0;position:relative;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.pv .lo>*{width:100%;height:100%;border-radius:50%;object-fit:cover;background:var(--c);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px}
+.pv h4{text-align:center;font-size:16px;font-weight:800;margin-top:6px;padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv .sl{text-align:center;color:#8a807b;font-size:10px;padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv .sg{display:flex;margin:12px 14px 0;background:#fff;border-radius:20px;padding:3px}
+.pv .sg span{flex:1;text-align:center;padding:6px 0;border-radius:16px;font-weight:600;font-size:9.5px;color:#8a807b}
+.pv .sg span.on{background:var(--c);color:#fff}
+.pv .bn{margin:12px 14px 0;border-radius:16px;background:var(--c);color:#fff;padding:12px;font-weight:800;font-size:13px;line-height:1.15}
+.pv .bn small{display:block;font-weight:500;font-size:9px;opacity:.85}
+.pv .gr{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 14px 0}
+.pv .gr div{background:color-mix(in srgb,var(--c) 10%,#fff);border-radius:14px;padding:6px}
+.pv .gr img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px}
+.pv .gr b{display:block;font-size:10px;margin:4px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv .gr i{font-style:normal;color:var(--c);font-weight:700;font-size:10.5px;margin-left:2px}
+.pv .tb{position:absolute;left:0;right:0;bottom:0;height:54px;background:#fff;border-radius:20px 20px 0 0;display:flex;justify-content:space-around;align-items:center;box-shadow:0 -4px 14px rgba(0,0,0,.05)}
+.pv .tb span{width:34px;height:30px;border-radius:10px}
+.pv .tb span.on{background:color-mix(in srgb,var(--c) 12%,#fff)}
+.pv .tb span::after{content:"";display:block;width:14px;height:14px;margin:8px auto;border-radius:4px;border:2px solid #b7aea8}
+.pv .tb span.on::after{border-color:var(--c)}
+.done{max-width:760px;margin:0 auto;text-align:center}
+.done .ok{width:84px;height:84px;border-radius:50%;background:#1aa55a;color:#fff;display:grid;place-items:center;margin:10px auto 16px;animation:pop .6s cubic-bezier(.34,1.56,.64,1)}
+.done .ok .i{width:42px;height:42px;stroke-width:3}
+@keyframes pop{0%{transform:scale(.3);opacity:0}}
+.msg{white-space:pre-wrap;text-align:left;background:#e7fbe9;border-radius:16px;padding:14px 16px;font-size:13px;line-height:1.55;border:1px solid #c8f0cd}
+@media(max-width:1180px){.wz{grid-template-columns:1fr}.pvw{position:static;order:-1}.pv{transform:scale(.85);transform-origin:top center;margin-bottom:-90px}}
+@media(max-width:860px){.opts{grid-template-columns:1fr}.mods{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="sidescrim" onclick="document.body.classList.remove('menu-on')"></div>
+<div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+<script src="data.js?v=3"></script>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const COLORS=['#8c1d24','#e8552a','#c2410c','#b45309','#15803d','#0f766e','#1d4ed8','#6d28d9','#be185d','#1c1917'];
+const LIB=['grill','poulet-oignons','poulet-frites','mixte','garba','attieke','attieke-poisson','kedjenou','tilapia','alloco','dodo-grill','cheeseburger','burger-frites','chicken-burger','margherita','napoletana','pepperoni','kefta','soya','wings','fondant','salade-fruits','sorbet-bissap','bissap','gingembre','orange'];
+const CUISINES=['Grillades','Ivoirien','Burgers & fast-food','Pizzeria','Maquis','Restaurant africain','Pâtisserie','Bar-restaurant','Autre'];
+let ST=loadStudio(),page='list',F=null,lastCreated=null,q='';
+const SKEY='rorodevStudioAuth';
+function toast(m){const t=$('#toast');t.innerHTML=`<span class="ok">${ic('check','xs')}</span>${m}`;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
+function modal(h){$('#modal').innerHTML=h;$('#scrim').classList.add('on')}
+function closeModal(){$('#scrim').classList.remove('on')}
+$('#scrim').addEventListener('mousedown',e=>{if(e.target.id==='scrim')closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+const abs=u=>new URL(u,location.href).href;
+const telWa=t=>{let d=String(t||'').replace(/\D/g,'');if(d.length===10)d='225'+d;return d};
+const fmtD=iso=>iso?new Date(iso+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}):'—';
+const daysTo=iso=>Math.round((new Date(iso+'T12:00')-Date.now())/864e5);
+function restos(){return ST.slugs.filter(s=>dbExists(s)).map(s=>{const db=loadDB(keyOf(s));const wk=Date.now()-7*864e5;const o7=db.orders.filter(o=>o.at>wk&&o.st>=0);return{slug:s,db,c:db.cfg,n7:o7.length,ca7:o7.reduce((a,o)=>a+o.T.tot,0)}})}
+
+/* ===== Connexion ===== */
+function login(){$('#root').innerHTML=`<div class="login"><div class="lcard fade"><div class="lg" style="background:var(--ink)">RD</div><h1>Studio ${esc(ST.agence)}</h1><p>Création et personnalisation des apps restaurant</p>
+  <div class="pin" id="pin">${[0,1,2,3].map(i=>`<input inputmode="numeric" type="password" data-i="${i}">`).join('')}</div>
+  <button class="btn lg block" onclick="tryPin()">Entrer</button><p class="hint">Code de démonstration : <b>0000</b> (à changer dans Réglages)</p></div></div>`;
+  const ins=$$('#pin input');ins[0].focus();
+  ins.forEach((inp,i)=>{inp.oninput=()=>{const v=inp.value.replace(/\D/g,'');if(v.length>1){v.split('').slice(0,4-i).forEach((ch,k)=>ins[i+k].value=ch);ins[Math.min(3,i+v.length-1)].focus()}else{inp.value=v;if(v&&i<3)ins[i+1].focus()}if(ins.every(x=>x.value))tryPin()};inp.onkeydown=e=>{if(e.key==='Backspace'&&!inp.value&&i)ins[i-1].focus();if(e.key==='Enter')tryPin()}})}
+function tryPin(){const v=$$('#pin input').map(x=>x.value).join('');if(v===String(ST.pin)){sessionStorage.setItem(SKEY,'1');shell()}else{const p=$('#pin');p.classList.remove('shake');void p.offsetWidth;p.classList.add('shake');$$('#pin input').forEach(x=>x.value='');$$('#pin input')[0].focus()}}
+
+/* ===== Structure ===== */
+function shell(){$('#root').innerHTML=`<div class="layout"><aside class="side"><div class="brand"><span class="bl" style="background:var(--ink)">RD</span><span><b>${esc(ST.agence)} <em>Studio</em></b><small>Gestion des restaurants</small></span></div>
+  <button class="nav" data-p="list" onclick="nav('list')">${ic('grid','sm')} Mes restaurants<span class="cnt" id="cntR"></span></button>
+  <button class="nav" data-p="new" onclick="newResto()">${ic('plus','sm')} Nouveau restaurant</button>
+  <button class="nav" data-p="settings" onclick="nav('settings')">${ic('settings','sm')} Réglages du studio</button>
+  <div class="help"><b>Comment ça marche ?</b><p>1. Créez le restaurant ici (nom, couleur, logo, formule).<br>2. Envoyez au gérant ses deux liens et son code.<br>3. Il ajoute ses plats, photos, prix et stock depuis son espace.</p></div>
+  <button class="nav" style="margin:12px 0 0" onclick="sessionStorage.removeItem(SKEY);login()">${ic('logout','sm')} Se déconnecter</button></aside>
+  <main class="main"><div class="topb"><button class="ib burger" onclick="document.body.classList.add('menu-on')">${ic('grid','sm')}</button><div><h1 id="ttl"></h1><div class="sub" id="tsub"></div></div><div class="acts"><button class="btn" onclick="newResto()">${ic('plus','sm')} <span class="hide-m">Nouveau restaurant</span></button></div></div><div id="pg"></div></main></div>`;
+  nav(page)}
+function nav(p){page=p;document.body.classList.remove('menu-on');$$('.nav[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===p||(p==='edit'&&b.dataset.p==='list')||(p==='done'&&b.dataset.p==='new')));ST=loadStudio();
+  const T={list:['Mes restaurants','Chaque restaurant a son app client, son espace de gestion et son code'],new:['Nouveau restaurant','Remplissez les étapes : l’aperçu se met à jour en direct'],edit:['Personnaliser le restaurant','Nom, couleurs, logo, formule et accès'],done:['Restaurant créé','Envoyez les liens au gérant'],settings:['Réglages du studio','Votre agence et vos sauvegardes']}[p];
+  $('#ttl').textContent=T[0];$('#tsub').textContent=T[1];const pg=$('#pg');pg.className='fade';void pg.offsetWidth;({list:rList,new:rForm,edit:rForm,done:rDone,settings:rSettings})[p](pg);
+  $('#cntR').textContent=ST.slugs.length;window.scrollTo(0,0)}
+
+/* ===== Liste ===== */
+function rList(pg){const R=restos();const act=R.filter(r=>r.c.actif!==false);const mrr=act.reduce((a,r)=>a+(+r.c.tarif||0),0);const due=R.filter(r=>r.c.echeance&&daysTo(r.c.echeance)<=7);
+  const k=(i,v,l,t='')=>`<div class="kpi"><div class="top"><span class="ic">${ic(i)}</span>${t}</div><div><b>${v}</b><br><small>${l}</small></div></div>`;
+  const ql=q.trim().toLowerCase();const L=R.filter(r=>!ql||(r.c.nom+' '+r.c.slo+' '+r.c.gerant).toLowerCase().includes(ql));
+  pg.innerHTML=`<div class="grid kpis">${k('grid',R.length,'Restaurants')}${k('check',act.length,'Actifs',R.length-act.length?`<span class="trend down">${R.length-act.length} suspendu(s)</span>`:'')}${k('chart',fmt(mrr),'Abonnements / mois')}${k('cal',due.length,'Échéances sous 7 jours',due.length?'<span class="trend down">à relancer</span>':'<span class="trend flat">ok</span>')}</div>
+  <div style="display:flex;gap:10px;align-items:center;margin:22px 0 14px;flex-wrap:wrap"><label class="gsearch" style="margin:0;max-width:320px">${ic('search','sm')}<input id="q" placeholder="Rechercher un restaurant" value="${esc(q)}"></label><span style="margin-left:auto"></span><label class="btn ghost" style="position:relative">${ic('upload','sm')} Importer<input type="file" accept=".json,application/json" style="position:absolute;inset:0;opacity:0;cursor:pointer" onchange="importResto(this.files[0])"></label></div>
+  <div class="rgrid">${L.map(card).join('')}<button class="rc" style="border:1.5px dashed #d8cfc6;align-items:center;justify-content:center;min-height:300px;color:var(--mut);gap:10px;font-weight:600;background:transparent" onclick="newResto()"><span class="ib" style="width:54px;height:54px;border-radius:50%">${ic('plus')}</span>Ajouter un restaurant</button></div>`;
+  const i=$('#q');i.oninput=()=>{q=i.value;const pos=i.selectionStart;rList(pg);const n=$('#q');n.focus();n.setSelectionRange(pos,pos)}}
+function card(r){const c=r.c;const d=c.echeance?daysTo(c.echeance):null;
+  return `<div class="rc ${c.actif===false?'off':''}" style="--c:${c.col}"><div class="cv" style="background-image:url('${img(c.cover)}')"><span class="st">${c.actif===false?'<span class="pill ko">Suspendu</span>':c.auto?'<span class="pill dark">Mode démo</span>':'<span class="pill ok">En ligne</span>'}</span></div>
+  <span class="lg">${c.logo?`<img src="${img(c.logo)}" alt="">`:esc(initials(c.nom))}</span>
+  <div class="bd"><b><i></i>${esc(c.nom)}</b><div class="mut" style="font-size:12.5px">${esc(c.slo||'—')}</div>
+  <div class="pin"><span>Formule <code>${esc(c.plan)}</code> · ${fmt(c.tarif)}/mois</span><span>Code resto <code>${esc(c.pin)}</code></span></div>
+  <div class="meta"><div><b>${r.db.prods.length}</b><small>plats</small></div><div><b>${r.n7}</b><small>cmd. 7 j</small></div><div><b>${d==null?'—':d<0?'<span style="color:var(--ko)">En retard</span>':d+' j'}</b><small>échéance</small></div></div></div>
+  <div class="ft"><button class="btn sm dark" onclick="editResto('${r.slug}')">${ic('edit','xs')} Personnaliser</button><a class="btn sm ghost" href="${withR('index.html',r.slug)}" target="_blank" rel="noopener">${ic('eye','xs')} App</a><a class="btn sm ghost" href="${withR('admin.html',r.slug)}" target="_blank" rel="noopener">${ic('settings','xs')} Espace resto</a>
+  <span style="margin-left:auto;position:relative"><button class="ib sm" onclick="event.stopPropagation();menuR(this,'${r.slug}')">⋯</button></span></div></div>`}
+function menuR(btn,slug){$$('.drop-m').forEach(m=>m.remove());const c=loadDB(keyOf(slug)).cfg;const m=document.createElement('div');m.className='drop-m on';
+  m.innerHTML=`<button onclick="sendLinks('${slug}')">${ic('msg','sm')} Envoyer les liens au gérant</button><a href="${withR('index.html',slug,'mockup=1')}" target="_blank" rel="noopener">${ic('phone','sm')} Aperçu téléphone</a><button onclick="toggleDemo('${slug}')">${ic('refresh','sm')} ${c.auto?'Arrêter':'Activer'} le mode démo</button><button onclick="toggleActif('${slug}')">${ic(c.actif===false?'check':'alert','sm')} ${c.actif===false?'Réactiver':'Suspendre'}</button><button onclick="dupResto('${slug}')">${ic('copy','sm')} Dupliquer</button><button onclick="exportResto('${slug}')">${ic('upload','sm')} Exporter (sauvegarde)</button><button onclick="askDel('${slug}')" style="color:var(--ko)">${ic('trash','sm')} Supprimer</button>`;
+  btn.parentElement.appendChild(m);setTimeout(()=>document.addEventListener('click',()=>m.remove(),{once:true}),0)}
+function setCfgOf(slug,fn,msg){mutate(d=>fn(d.cfg),keyOf(slug));if(msg)toast(msg);nav(page)}
+function toggleActif(slug){const on=loadDB(keyOf(slug)).cfg.actif===false;setCfgOf(slug,c=>c.actif=on,on?'Restaurant réactivé':'Restaurant suspendu : l’app affiche « service indisponible »')}
+function toggleDemo(slug){setCfgOf(slug,c=>c.auto=!c.auto,'Mode démo modifié')}
+function uniqueSlug(base){let s=slugify(base),k=2;while(ST.slugs.includes(s)||localStorage.getItem(keyOf(s)))s=slugify(base)+'-'+k++;return s}
+function dupResto(slug){const db=loadDB(keyOf(slug));const s=uniqueSlug(db.cfg.nom+' copie');db.cfg.nom+=' (copie)';db.orders=[];db.resas=[];db.cfg.created=Date.now();saveDB(db,keyOf(s));ST.slugs.push(s);saveStudio(ST);toast('Restaurant dupliqué');nav('list')}
+function exportResto(slug){const blob=new Blob([JSON.stringify({type:'rorodev-resto',slug,db:loadDB(keyOf(slug))})],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=slug+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function importResto(f){if(!f)return;const fr=new FileReader();fr.onload=()=>{try{const j=JSON.parse(fr.result);if(j.type!=='rorodev-resto'||!j.db||!j.db.cfg)throw 0;const s=uniqueSlug(j.slug||j.db.cfg.nom);saveDB(fixDB(j.db),keyOf(s));ST.slugs.push(s);saveStudio(ST);toast('Restaurant importé : '+esc(j.db.cfg.nom));nav('list')}catch(e){toast('Fichier non reconnu')}};fr.readAsText(f)}
+function askDel(slug){const c=loadDB(keyOf(slug)).cfg;modal(`<h2>Supprimer « ${esc(c.nom)} » ?</h2><p class="sub">Son app, son menu, ses photos et ses commandes seront effacés de ce navigateur. Pensez à l’exporter avant.</p><div class="mft"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn ghost" onclick="exportResto('${slug}')">Exporter d’abord</button><button class="btn red" onclick="delResto('${slug}')">Supprimer</button></div>`)}
+function delResto(slug){localStorage.removeItem(keyOf(slug));ST.slugs=ST.slugs.filter(s=>s!==slug);saveStudio(ST);closeModal();toast('Restaurant supprimé');nav('list')}
+
+/* ===== Création / personnalisation ===== */
+function newResto(){F={slug:'',nom:'',slo:'',cuisine:'Grillades',gerant:'',telGerant:'',wa:'',col:'#8c1d24',logo:'',cover:'grill',menu:'vide',plan:'Pro',tarif:PLANS.Pro.tarif,echeance:isoIn(30),modules:{...PLANS.Pro.modules},auto:false,actif:true,pin:String(1000+Math.floor(Math.random()*9000))};nav('new')}
+function editResto(slug){const c=loadDB(keyOf(slug)).cfg;F={...c,modules:{...c.modules},slug,_edit:1};nav('edit')}
+function rForm(pg){const E=!!F._edit;
+  pg.innerHTML=`<div class="wz"><div>
+  <div class="step"><h3><span class="n">1</span>Identité</h3><div class="fg">
+   <label class="fl full"><span>Nom du restaurant *</span><input id="fNom" value="${esc(F.nom)}" placeholder="Ex. Chez Tantie Aïcha"></label>
+   <label class="fl"><span>Slogan ou quartier</span><input data-k="slo" value="${esc(F.slo)}" placeholder="Ex. Le meilleur garba de Cocody"></label>
+   <label class="fl"><span>Type de cuisine</span><select data-k="cuisine">${CUISINES.map(x=>`<option ${x===F.cuisine?'selected':''}>${x}</option>`).join('')}</select></label>
+   <label class="fl"><span>Nom du gérant</span><input data-k="gerant" value="${esc(F.gerant)}" placeholder="Ex. M. Kouassi"></label>
+   <label class="fl"><span>Téléphone du gérant</span><input data-k="telGerant" value="${esc(F.telGerant)}" inputmode="tel" placeholder="07 00 00 00 00"></label>
+   <label class="fl full"><span>WhatsApp qui reçoit les commandes</span><input data-k="wa" value="${esc(F.wa)}" inputmode="tel" placeholder="225 07 00 00 00 00"><div class="help2">Les clients peuvent y envoyer leur commande ou leur réservation.</div></label></div></div>
+  <div class="step"><h3><span class="n">2</span>Apparence</h3>
+   <div class="fl"><span>Couleur principale</span><div class="colors" id="cols">${COLORS.map(k=>`<button style="background:${k}" data-c="${k}" class="${k===F.col?'on':''}"></button>`).join('')}<input type="color" id="colIn" value="${F.col}"></div></div>
+   <div class="fg" style="margin-top:16px"><div class="fl"><span>Logo</span><div class="dropz" id="lgZ"><span id="lgP">${F.logo?`<img src="${img(F.logo)}" style="border-radius:50%" alt="">`:`<span class="ph0" style="border-radius:50%">${ic('upload')}</span>`}</span><div><b>Ajouter le logo</b><small>Glissez ou cliquez. Carré de préférence.</small>${F.logo?`<button class="btn sm ghost" style="margin-top:8px;position:relative;z-index:2" onclick="event.preventDefault();F.logo='';rForm($('#pg'))">Retirer</button>`:''}</div><input type="file" accept="image/*" id="lgF"></div></div>
+   <div class="fl"><span>Photo de couverture</span><div class="dropz" id="cvZ"><span id="cvP"><img src="${img(F.cover)}" alt=""></span><div><b>Importer une photo</b><small>Façade, salle ou plat phare.</small></div><input type="file" accept="image/*" id="cvF"></div></div></div>
+   <div class="fl" style="margin-top:10px"><span>Ou choisir dans la photothèque</span><div class="lib" id="lib">${LIB.map(k=>`<button data-k="${k}" class="${k===F.cover?'on':''}"><img src="${img(k)}" alt="" loading="lazy"></button>`).join('')}</div></div></div>
+  ${E?'':`<div class="step"><h3><span class="n">3</span>Menu de départ</h3><div class="opts two">
+   <button class="opt ${F.menu==='vide'?'on':''}" data-menu="vide"><b>Menu vide</b><small>Le restaurant ajoute lui-même ses plats, photos, prix et stock depuis son espace.</small></button>
+   <button class="opt ${F.menu==='demo'?'on':''}" data-menu="demo"><b>Menu de démonstration</b><small>23 plats avec photos, commandes et avis d’exemple. Idéal pour une présentation.</small></button></div></div>`}
+  <div class="step"><h3><span class="n">${E?3:4}</span>Formule & modules</h3><div class="opts">${Object.entries(PLANS).map(([n,p])=>`<button class="opt ${F.plan===n?'on':''}" data-plan="${n}"><b>${n}</b><small>${n==='Essentiel'?'Menu, commandes, suivi, avis':n==='Pro'?'+ promotions et galerie photos':'+ réservations de tables'}</small><span class="px">${fmt(p.tarif)}<small style="display:inline;font-weight:500"> /mois</small></span></button>`).join('')}</div>
+   <div class="fg" style="margin-top:14px"><label class="fl"><span>Tarif mensuel (F)</span><input type="number" min="0" step="1000" data-k="tarif" value="${F.tarif}"></label><label class="fl"><span>Prochaine échéance</span><input type="date" data-k="echeance" value="${F.echeance}"></label></div>
+   <div class="mods" style="margin-top:6px">${[['promos','Promotions & codes promo'],['avis','Avis clients'],['galerie','Galerie photos'],['resa','Réservations de tables']].map(([k,l])=>`<div class="row2"><span>${l}</span><span class="sw ${F.modules[k]!==false?'on':''}" data-mod="${k}"></span></div>`).join('')}
+   <div class="row2"><div>Mode démo<small>Les commandes avancent toutes seules</small></div><span class="sw ${F.auto?'on':''}" data-flag="auto"></span></div><div class="row2"><div>Restaurant actif<small>Sinon l’app affiche « indisponible »</small></div><span class="sw ${F.actif!==false?'on':''}" data-flag="actif"></span></div></div></div>
+  <div class="step"><h3><span class="n">${E?4:5}</span>Accès du restaurant</h3><div class="fg">
+   <label class="fl"><span>Code d’accès de l’espace resto (4 chiffres)</span><input id="fPin" value="${esc(F.pin)}" inputmode="numeric" maxlength="4"></label>
+   <label class="fl"><span>Adresse courte (dans les liens)</span><input id="fSlug" value="${esc(F.slug)}" ${E?'disabled':''} placeholder="générée depuis le nom"><div class="help2">${E?'Ne change plus après création.':'Ex. index.html?r=chez-tantie-aicha'}</div></label></div></div>
+  <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost lg" onclick="nav('list')">Annuler</button><button class="btn lg" onclick="saveForm()">${ic('check','sm')} ${E?'Enregistrer les changements':'Créer le restaurant'}</button></div>
+  </div><div class="pvw"><div class="pv" id="pv"></div><p class="mut" style="text-align:center;font-size:12px;margin-top:12px">Aperçu de l’app client${E?` · <a href="${withR('index.html',F.slug,'mockup=1')}" target="_blank" rel="noopener" style="color:var(--p);font-weight:600">ouvrir la vraie app</a>`:''}</p></div></div>`;
+  $('#fNom').oninput=e=>{F.nom=e.target.value;if(!E)$('#fSlug').placeholder=F.nom?slugify(F.nom):'générée depuis le nom';preview()};
+  $$('[data-k]').forEach(el=>el.oninput=()=>{F[el.dataset.k]=el.type==='number'?+el.value:el.value;preview()});
+  $$('#cols button').forEach(b=>b.onclick=()=>{F.col=b.dataset.c;$$('#cols button').forEach(x=>x.classList.toggle('on',x===b));$('#colIn').value=F.col;preview()});
+  $('#colIn').oninput=e=>{F.col=e.target.value;$$('#cols button').forEach(x=>x.classList.remove('on'));preview()};
+  $$('#lib button').forEach(b=>b.onclick=()=>{F.cover=b.dataset.k;$$('#lib button').forEach(x=>x.classList.toggle('on',x===b));$('#cvP').innerHTML=`<img src="${img(F.cover)}" alt="">`;preview()});
+  drop($('#lgZ'),$('#lgF'),async f=>{F.logo=await readImage(f,320);rForm(pg)});
+  drop($('#cvZ'),$('#cvF'),async f=>{F.cover=await readImage(f,1400);$('#cvP').innerHTML=`<img src="${F.cover}" alt="">`;$$('#lib button').forEach(x=>x.classList.remove('on'));preview()});
+  $$('[data-menu]').forEach(b=>b.onclick=()=>{F.menu=b.dataset.menu;$$('[data-menu]').forEach(x=>x.classList.toggle('on',x===b));preview()});
+  $$('[data-plan]').forEach(b=>b.onclick=()=>{F.plan=b.dataset.plan;F.tarif=PLANS[F.plan].tarif;F.modules={...PLANS[F.plan].modules};rForm(pg)});
+  $$('[data-mod]').forEach(s=>s.onclick=()=>{const k=s.dataset.mod;F.modules[k]=F.modules[k]===false;s.classList.toggle('on')});
+  $$('[data-flag]').forEach(s=>s.onclick=()=>{const k=s.dataset.flag;F[k]=k==='actif'?F.actif===false:!F[k];s.classList.toggle('on')});
+  preview()}
+function preview(){const p=$('#pv');if(!p)return;p.style.setProperty('--c',F.col);const nm=F.nom||'Nom du restaurant';
+  const dishes=F._edit?loadDB(keyOf(F.slug)).prods.slice(0,2):F.menu==='demo'?SEED_PRODS.slice(0,2):[{n:'Votre plat',img:F.cover,px:5000},{n:'Votre boisson',img:'bissap',px:1000}];
+  p.innerHTML=`<div class="sc"><div class="cv" style="background-image:url('${img(F.cover)}')"><span class="op">● Ouvert</span></div><div class="lo">${F.logo?`<img src="${img(F.logo)}" alt="">`:`<span>${esc(initials(nm))}</span>`}</div><h4>${esc(nm)}</h4><div class="sl">${esc(F.slo||F.cuisine||'')}</div>
+  <div class="sg"><span class="on">Livraison</span><span>À emporter</span><span>Sur place</span></div><div class="bn"><small>Bienvenue</small>-10 % sur votre 1re commande</div>
+  <div class="gr">${dishes.map(d=>`<div><img src="${img(d.img)}" alt=""><b>${esc(d.n)}</b><i>${fmt(d.px)}</i></div>`).join('')}</div><div class="tb"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>`}
+function drop(zone,input,cb){const run=async f=>{if(!f)return;try{zone.style.opacity=.6;await cb(f)}catch(e){toast(e.message||'Image illisible')}zone.style.opacity=1};input.onchange=()=>run(input.files[0]);
+  zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('over')});zone.addEventListener('dragleave',()=>zone.classList.remove('over'));zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('over');run(e.dataTransfer.files[0])})}
+function saveForm(){const nom=$('#fNom').value.trim(),pin=$('#fPin').value.trim();
+  if(!nom){$('#fNom').classList.add('err');$('#fNom').focus();return toast('Le nom est obligatoire')}
+  if(!/^\d{4}$/.test(pin)){$('#fPin').classList.add('err');return toast('Le code doit avoir 4 chiffres')}
+  const cfg={nom,slo:F.slo,cuisine:F.cuisine,gerant:F.gerant,telGerant:F.telGerant,wa:F.wa,col:F.col,logo:F.logo,cover:F.cover,plan:F.plan,tarif:+F.tarif||0,echeance:F.echeance,modules:{...F.modules},auto:!!F.auto,actif:F.actif!==false,pin};
+  if(F._edit){mutate(d=>Object.assign(d.cfg,cfg),keyOf(F.slug));toast('Restaurant mis à jour : l’app et l’espace resto changent tout de suite');nav('list');return}
+  const s=uniqueSlug($('#fSlug').value.trim()||nom);const db=defaultDB({menu:F.menu,cfg:{...cfg,baseAvis:F.menu==='demo'?1243:0,created:Date.now()}});
+  if(!saveDB(db,keyOf(s)))return;ST=loadStudio();ST.slugs.push(s);saveStudio(ST);lastCreated=s;nav('done')}
+
+/* ===== Écran de fin : liens à envoyer ===== */
+function welcome(slug){const c=loadDB(keyOf(slug)).cfg;return `Bonjour${c.gerant?' '+c.gerant:''} 👋\nVotre application ${c.nom} est prête !\n\n📱 Lien pour vos clients :\n${abs(withR('index.html',slug))}\n\n🔐 Votre espace de gestion :\n${abs(withR('admin.html',slug))}\nCode d’accès : ${c.pin}\n\nDepuis votre espace, vous ajoutez vos plats avec photos et prix, vous gérez le stock et vous recevez les commandes en direct.\n\n${ST.agence} reste disponible pour vous accompagner.`}
+function rDone(pg){const s=lastCreated;const c=loadDB(keyOf(s)).cfg;const L=[['Lien pour les clients',withR('index.html',s)],['Espace de gestion du restaurant (code '+c.pin+')',withR('admin.html',s)],['QR code de table (exemple table 1)',withR('index.html',s,'table=1')],['Aperçu téléphone pour présenter',withR('index.html',s,'mockup=1')]];
+  pg.innerHTML=`<div class="done"><div class="ok">${ic('check')}</div><h2 style="font-size:24px">${esc(c.nom)} est prêt !</h2><p class="mut" style="margin:4px 0 22px">Le restaurant peut maintenant ajouter ses plats depuis son espace.</p>
+  <div class="card links" style="text-align:left">${L.map(([l,u])=>`<small>${l}</small><div class="l"><code>${esc(abs(u))}</code><button class="ib sm" onclick="copy('${esc(abs(u))}')">${ic('copy','sm')}</button><a class="ib sm" href="${esc(u)}" target="_blank" rel="noopener">${ic('eye','sm')}</a></div>`).join('')}</div>
+  <div class="card" style="text-align:left;margin-top:14px"><h3>Message de bienvenue pour le gérant</h3><div class="msg">${esc(welcome(s))}</div>
+  <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="btn green" onclick="sendLinks('${s}')">${ic('msg','sm')} Envoyer sur WhatsApp</button><button class="btn ghost" onclick="copy(welcome('${s}'))">${ic('copy','sm')} Copier le message</button><span style="margin-left:auto"></span><button class="btn dark" onclick="nav('list')">Voir mes restaurants</button></div></div></div>`}
+function sendLinks(slug){const c=loadDB(keyOf(slug)).cfg;const t=telWa(c.telGerant);window.open('https://wa.me/'+t+'?text='+encodeURIComponent(welcome(slug)),'_blank');if(!t)toast('Numéro du gérant non renseigné : choisissez le contact dans WhatsApp')}
+function copy(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Copié')).catch(()=>prompt('Copiez :',u))}
+
+/* ===== Réglages du studio ===== */
+function rSettings(pg){pg.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(380px,1fr));align-items:start">
+  <div class="card"><h3>Votre agence</h3><div class="fg"><label class="fl full"><span>Nom de l’agence</span><input id="sAg" value="${esc(ST.agence)}"></label><label class="fl full"><span>WhatsApp support</span><input id="sSup" value="${esc(ST.support)}" placeholder="225 07 00 00 00 00"><div class="help2">Affiché dans l’espace de chaque restaurant (« Besoin d’aide ? »).</div></label>
+  <label class="fl"><span>Code du studio</span><input id="sPin" inputmode="numeric" maxlength="4" value="${esc(ST.pin)}"></label></div><button class="btn" style="margin-top:14px" onclick="saveSt()">Enregistrer</button></div>
+  <div class="card"><h3>Sauvegardes</h3><p class="mut" style="font-size:13px;margin-bottom:12px">Les données de ce prototype sont dans ce navigateur. Exportez chaque restaurant (menu ⋯ d’une carte) pour le garder ou le déplacer.</p>
+  <div class="row2"><div><b>Remettre la démo à zéro</b><small>Recrée Maison Braise avec son menu et ses commandes d’exemple</small></div><button class="btn red sm" onclick="resetDemo()">Réinitialiser</button></div></div></div>`}
+function saveSt(){const pin=$('#sPin').value.trim();if(!/^\d{4}$/.test(pin)){$('#sPin').classList.add('err');return toast('4 chiffres')}ST=loadStudio();ST.agence=$('#sAg').value.trim()||'RORO DEV';ST.support=$('#sSup').value.trim();ST.pin=pin;saveStudio(ST);toast('Réglages enregistrés');shell()}
+function resetDemo(){resetDB(keyOf(DEMO_SLUG));ST=loadStudio();if(!ST.slugs.includes(DEMO_SLUG)){ST.slugs.unshift(DEMO_SLUG);saveStudio(ST)}toast('Démo Maison Braise réinitialisée')}
+
+if(!localStorage.getItem(STUDIO_KEY))saveStudio(ST);
+sessionStorage.getItem(SKEY)?shell():login();
+</script>
+</body>
+</html>
