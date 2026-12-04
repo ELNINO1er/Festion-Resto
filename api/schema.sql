@@ -62,6 +62,25 @@ CREATE TABLE IF NOT EXISTS reviews (
   CONSTRAINT fk_rev_r FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Paiements en ligne Jèko : la commande n'est créée qu'une fois le paiement confirmé
+CREATE TABLE IF NOT EXISTS payments (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  restaurant_id INT UNSIGNED NOT NULL,
+  reference VARCHAR(100) NOT NULL UNIQUE,
+  token CHAR(32) NOT NULL,
+  jeko_id VARCHAR(64) NULL,
+  method VARCHAR(20) NOT NULL,
+  amount INT NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',
+  error VARCHAR(40) NULL,
+  order_code VARCHAR(40) NULL,
+  draft LONGTEXT NOT NULL,
+  created_ms BIGINT NOT NULL,
+  checked_at INT UNSIGNED NOT NULL DEFAULT 0,
+  KEY ix_pay_jeko (jeko_id),
+  CONSTRAINT fk_pay_r FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Limite les essais de code et les envois répétés (anti-abus)
 CREATE TABLE IF NOT EXISTS throttle (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

@@ -86,7 +86,7 @@ Les données sont dans une base **MySQL**, une seule pour tous les restaurants. 
 
 Mise en ligne sur Hostinger : voir **[HEBERGEMENT.md](HEBERGEMENT.md)**.
 
-Les paiements Wave, Orange Money, MTN et Moov sont encore simulés. Il faudra brancher un agrégateur (CinetPay, FedaPay…).
+Les paiements Wave, Orange Money, MTN et Moov passent par **Jèko** (voir HEBERGEMENT.md). Sur la démo, ils restent simulés.
 
 ## Lancer en local
 

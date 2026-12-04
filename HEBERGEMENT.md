@@ -50,6 +50,32 @@ L'installation crée les tables et, si vous laissez la case cochée, la démo **
 Si ce n'est pas déjà fait : hPanel → **Avancé** → **GIT** → dépôt `https://github.com/ELNINO1er/Festion-Resto.git`, branche `main`, dossier vide (= `public_html`).
 Cliquez sur **Déploiement automatique** : Hostinger donne une adresse de webhook. Collez-la dans GitHub → dépôt → **Settings** → **Webhooks** → **Add webhook**.
 
+## Paiement en ligne Jèko (Wave, Orange Money, MTN, Moov)
+
+Les paiements passent par **Jèko** (https://business.jeko.africa). Chaque restaurant correspond à un **magasin Jèko**.
+
+1. **Clé API** : Dashboard Jèko → **Paramètres** → **API & Webhooks** → **Créer une clé API**. Notez la clé et son **ID**.
+2. **Webhook** : même page → **Webhook business (global)** → URL `https://votre-domaine/api/jeko-webhook.php` → **Créer le webhook**. Le **secret webhook** ne s'affiche qu'une fois : notez-le aussitôt.
+3. **roro-config.php** : ajoutez ces trois lignes avant `];` :
+   ```php
+     'jeko_api_key' => 'la-cle-api',
+     'jeko_api_key_id' => 'l-id-de-la-cle',
+     'jeko_webhook_secret' => 'le-secret-webhook',
+   ```
+4. **Studio RORO DEV** : modifiez le restaurant et collez l'**ID du magasin Jèko** (Mes magasins → « Copier l'ID du magasin »).
+
+Le restaurant peut alors être payé par Wave, Orange Money, MTN et Moov. Sans ID de magasin, l'app ne propose que les espèces.
+
+**Comment ça marche**
+- Le client choisit Wave ou Orange Money et paie sur la page sécurisée de Jèko, puis revient dans l'app.
+- La commande n'est créée qu'une fois le paiement **confirmé par Jèko**, après que le serveur lui a redemandé le statut. Le restaurant ne voit donc que des commandes payées.
+- Le montant est toujours calculé par le serveur.
+
+**Points de vigilance**
+- **Pas d'environnement de test chez Jèko** : faites un premier essai avec un petit montant réel.
+- **Accès API** : le compte Jèko doit avoir l'accès API activé (niveau de vérification « Création du compte » terminé). Sinon, le paiement ne démarre pas.
+- **Frais** : 1,5 % par paiement réussi (tarif Jèko).
+
 ## Ensuite, au quotidien
 
 | Action | Où |
@@ -79,6 +105,5 @@ Cliquez sur **Déploiement automatique** : Hostinger donne une adresse de webhoo
 
 ## Pour plus tard
 
-- **Paiement réel** (Wave, Orange Money, MTN, Moov) : via un agrégateur comme CinetPay ou FedaPay. Le paiement reste simulé tant que ce n'est pas branché.
 - **Adresse propre par restaurant** (ex. `maisonbraise.votre-domaine.com`) : sous-domaine dans hPanel qui pointe vers le même site.
 - **Notifications SMS ou WhatsApp automatiques** au client.

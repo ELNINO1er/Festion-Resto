@@ -598,14 +598,15 @@ input[type=range]{width:100%;accent-color:var(--p)}
     <div class="homeind"></div>
   </div></div>
 </div>
-<script src="data.js?v=5" data-page="client"></script>
+<script src="data.js?v=6" data-page="client"></script>
 <script type="text/x-app">
 /* ================= Catalogue (géré dans admin.html) ================= */
 let DB,CFG,MOD={},CATS,P,PROMOS,GAL,catSig='',S=null;
 const sigOf=d=>JSON.stringify([d.cfg,d.cats,d.prods,d.promos,d.gallery,d.reviews]);
 const byId=id=>P.find(p=>p.id===id);
 const enabledModes=()=>MODES.filter(m=>CFG.modes[m[0]]!==false);
-const enabledPays=()=>PAYS.filter(p=>CFG.pays[p[0]]!==false);
+/* Sans paiement en ligne (Jèko), seuls les espèces sont proposées ; la démo garde un paiement simulé */
+const enabledPays=()=>PAYS.filter(p=>CFG.pays[p[0]]!==false&&(p[0]==='cash'||CFG.enLigne||CFG.auto));
 const catName=id=>(CATS.find(c=>c.id===id)||{n:''}).n;
 function syncDB(){DB=dbExists()?loadDB():defaultDB({menu:'vide'});CFG=DB.cfg;MOD=CFG.modules||{};CATS=DB.cats;P=DB.prods;PROMOS=MOD.promos!==false?DB.promos.filter(p=>p.actif):[];GAL=MOD.galerie!==false?DB.gallery:[];
   if(S){S.cart=S.cart.filter(c=>byId(c.id));if(S.promo&&!PROMOS.find(p=>p.c===S.promo))S.promo=null;
@@ -905,7 +906,7 @@ function validDetails(){let ok=true;const chk=id=>{const e=$('#'+id);if(e&&!e.va
 let payM='wave';
 function st3(){const T=totals();const pays=enabledPays();if(!pays.find(p=>p[0]===payM))payM=(pays[0]||PAYS[4])[0];
   $('#st3').innerHTML=`<div class="box"><h4>Moyen de paiement</h4>${pays.map(([id,n,d,c,l])=>`<button class="pay ${payM===id?'on':''}" onclick="payM='${id}';st3()"><span class="lg" style="background:${c};${id==='mtn'?'color:#222':''}">${l}</span><span><b>${n}</b><small>${id==='cash'?(S.mode==='livraison'?'À la livraison':'Au comptoir'):d}</small></span><span class="rd"></span></button>`).join('')}
-  ${payM!=='cash'?`<label class="fl"><span>Numéro ${PAYS.find(p=>p[0]===payM)[1]}</span><input id="fPay" inputmode="tel" value="${esc(S.user.tel)}"></label>`:''}</div>
+  ${payM!=='cash'&&CFG.enLigne?`<p class="mut" style="font-size:12.5px;margin-top:12px">${ic('check','xs')} Paiement sécurisé : vous allez être redirigé vers ${PAYS.find(p=>p[0]===payM)[1]} pour confirmer.</p>`:''}${payM!=='cash'&&!CFG.enLigne?`<label class="fl"><span>Numéro ${PAYS.find(p=>p[0]===payM)[1]}</span><input id="fPay" inputmode="tel" value="${esc(S.user.tel)}"></label>`:''}</div>
   <div class="box recap"><h4>Récapitulatif</h4><div>Mode<b>${MODES.find(m=>m[0]===S.mode)[1]}</b></div>${S.mode==='livraison'?`<div>Adresse<b>${esc(S.addr)}</b></div>`:''}${det.tb?`<div>Table<b>${esc(det.tb)}</b></div>`:''}<div>Articles<b>${cartCount()}</b></div><div>Sous-total<b>${fmt(T.sub)}</b></div>${T.disc?`<div>Remise<b style="color:#1a8a4c">-${fmt(T.disc)}</b></div>`:''}<div>Frais<b>${fmt(T.serv+T.ship)}</b></div><div class="tot">Total<b>${fmt(T.tot)}</b></div></div>
   <div class="ctabar"><button class="btn" onclick="payNow()">${payM==='cash'?'Valider la commande':'Payer '+fmt(T.tot)} ${ic('arrow','sm')}</button></div>`}
 function payNow(){const pi=$('#fPay');if(pi&&pi.value.replace(/\D/g,'').length<8){pi.classList.remove('err');void pi.offsetWidth;pi.classList.add('err');toast('Numéro invalide');return}
@@ -915,12 +916,28 @@ function payNow(){const pi=$('#fPay');if(pi&&pi.value.replace(/\D/g,'').length<8
   pr.innerHTML=`<div class="spin"></div><h3>${payM==='cash'?'Envoi de la commande…':'Paiement '+pm[1]+'…'}</h3><p>${payM==='cash'?'Le restaurant reçoit votre commande.':'Confirmez le paiement sur votre téléphone.'}</p>`;pr.classList.add('on');
   const T=totals();const cart=S.cart.slice();const t0=Date.now();
   const items=cart.map(c=>{const p=byId(c.id);return{id:c.id,qty:c.qty,unit:c.unit,ol:optLabel(p,c.sel,c.ext,c.pim),note:c.note}});
-  DATA.placeOrder({items,T:{tot:T.tot},promo:T.prOk?S.promo:'',mode:S.mode,addr:S.mode==='livraison'?S.addr:'',det,pay:pm[1],client:S.user.nom,tel:S.user.tel})
+  const payload={items,T:{tot:T.tot},promo:T.prOk?S.promo:'',mode:S.mode,addr:S.mode==='livraison'?S.addr:'',det,pay:pm[1],client:S.user.nom,tel:S.user.tel};
+  if(payM!=='cash'&&CFG.enLigne){pr.innerHTML=`<div class="spin"></div><h3>Ouverture de ${pm[1]}…</h3><p>Confirmez le paiement de ${fmt(T.tot)}, puis revenez dans l’app.</p>`;
+    return DATA.startPayment(payload).then(j=>{location.href=j.redirectUrl}).catch(e=>{pr.classList.remove('on');DATA.refresh(false).then(()=>{syncDB();updCartUI();if(curTab==='cart')rCart()}).catch(()=>{});toast(esc(e.message))})}
+  DATA.placeOrder(payload)
   .catch(e=>{pr.classList.remove('on');DATA.refresh(false).then(()=>{syncDB();updCartUI();if(curTab==='cart')rCart()}).catch(()=>{});toast(esc(e.message));return null})
   .then(o=>{if(!o)return;setTimeout(()=>{
     syncDB();catSig=sigOf(DB);S.mine.unshift(o.id);S.seen[o.id]=0;S.pts+=Math.round(T.tot/100);S.cart=[];S.promo=null;S.notifs.unshift({t:'Commande #'+o.id+' envoyée',d:fmt(T.tot)+' · '+pm[1],a:Date.now()});save();step=1;
     pr.innerHTML=`<div class="okc">${ic('check')}</div><h3>Commande envoyée !</h3><p>#${o.id} · ${fmt(T.tot)}<br>+${Math.round(T.tot/100)} points fidélité</p>`;confetti();
     setTimeout(()=>{pr.classList.remove('on');updCartUI();go('cart');openTrack(o.id)},1900)},Math.max(0,1800-(Date.now()-t0)))})}
+/* Retour de la page de paiement Jèko : on attend la confirmation du serveur avant d'afficher la commande */
+async function resumePay(){const pend=DATA.pendingPay();if(!pend)return;
+  if(qp.has('paid')||qp.has('payerr')){const u=new URL(location.href);u.searchParams.delete('paid');u.searchParams.delete('payerr');history.replaceState(null,'',u)}
+  const pr=$('#proc');pr.innerHTML=`<div class="spin"></div><h3>Vérification du paiement…</h3><p>Quelques secondes, nous attendons la confirmation de ${esc(pend.via||'l’opérateur')}.</p>`;pr.classList.add('on');
+  const t0=Date.now();let j=null;
+  while(Date.now()-t0<90000){try{j=await DATA.payStatus()}catch(e){j={status:e.status===404?'error':'pending'}}if(j.status!=='pending')break;await new Promise(r=>setTimeout(r,2500))}
+  if(j&&j.status==='success'){syncDB();catSig=sigOf(DB);const id=j.order;if(!S.mine.includes(id))S.mine.unshift(id);S.seen[id]=0;S.pts+=Math.round((j.amount||0)/100);S.cart=[];S.promo=null;
+    S.notifs.unshift({t:'Commande #'+id+' payée',d:fmt(j.amount)+' · '+(pend.via||''),a:Date.now()});save();step=1;
+    pr.innerHTML=`<div class="okc">${ic('check')}</div><h3>Paiement reçu !</h3><p>#${esc(id)} · ${fmt(j.amount)}<br>Le restaurant prépare votre commande.</p>`;confetti();
+    setTimeout(()=>{pr.classList.remove('on');updCartUI();go('cart');openTrack(id)},2000);return}
+  pr.classList.remove('on');
+  if(j&&j.status==='error'){DATA.clearPay();toast(j.error==='EXPIRED'?'Paiement expiré : votre panier est toujours là':'Paiement non abouti : votre panier est toujours là');go('cart')}
+  else toast('Paiement pas encore confirmé. Rouvrez l’app dans un instant.')}
 function confetti(){const c=$('#conf');const cols=[CFG.col,'#f5a524','#1aa55a','#fff','#e8b04a'];c.innerHTML=Array.from({length:60},()=>`<i style="left:${Math.random()*100}%;background:${cols[Math.random()*5|0]};animation-duration:${1.6+Math.random()*1.6}s;animation-delay:${Math.random()*.4}s;transform:rotate(${Math.random()*360}deg)"></i>`).join('');setTimeout(()=>c.innerHTML='',3600)}
 const orderImg=c=>{if(c.img)return img(c.img);const p=byId(c.id);return p?img(p.img):''};
 
@@ -1032,7 +1049,7 @@ function clock(){const d=new Date();$('#clock').textContent=d.getHours()+':'+Str
 setInterval(clock,15000);clock();
 if(qp.get('table')&&CFG.modes.place!==false){S.mode='place';save()}
 S.mine.forEach(id=>{const o=DB.orders.find(x=>x.id===id);if(o&&S.seen[id]==null)S.seen[id]=o.st});
-applyCfg();buildTabbar();fit();go('home');if(!gate())splash();
+applyCfg();buildTabbar();fit();go('home');if(!gate()){if(DATA.pendingPay()){S.onb=true;save();resumePay()}else splash()}
 app.addEventListener('scroll',()=>{if(app.scrollTop||app.scrollLeft){app.scrollTop=0;app.scrollLeft=0}});
 </script>
 </body>

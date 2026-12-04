@@ -247,6 +247,13 @@ const DATA={
   async login(kind,cred){const j=await api('login',Object.assign({kind,r:SLUG},cred));SERVER.me=j.me;await refresh(false);return true},
   async logout(kind){try{const j=await api('logout',{kind,r:SLUG});SERVER.me=j.me}catch(e){}await refresh(false).catch(()=>{})},
   async changePin(current,pin){const j=await api('admin_pin',{r:SLUG,current,pin});SERVER.me=j.me;await refresh(false).catch(()=>{});return true},
+  /* Paiement en ligne Jèko : le client part sur la page de paiement, puis revient */
+  async startPayment(o){const j=await api('pay_start',{r:SLUG,order:o});
+    try{localStorage.setItem('rorodevPay:'+SLUG,JSON.stringify({ref:j.reference,token:j.token,via:o.pay,at:Date.now()}))}catch(e){}return j},
+  pendingPay(){try{const p=JSON.parse(localStorage.getItem('rorodevPay:'+SLUG));if(p&&p.ref&&Date.now()-p.at<36e5)return p}catch(e){}return null},
+  clearPay(){try{localStorage.removeItem('rorodevPay:'+SLUG)}catch(e){}},
+  async payStatus(){const p=DATA.pendingPay();if(!p)return{status:'error'};const j=await api('pay_status',{ref:p.ref,token:p.token});
+    if(j.status==='success'){addTok('o',j.order,p.token);DATA.clearPay();await loadDoc(false).catch(()=>{})}return j},
   /* Commande client : le serveur vérifie le stock, recalcule le total et attribue le numéro */
   async placeOrder(o){while(BUSY||QUEUE.length)await new Promise(r=>setTimeout(r,150));
     const j=await api('order',{r:SLUG,order:o,tok:toks()});addTok('o',j.order.id,j.token);await loadDoc(false).catch(()=>{CACHE[DB_KEY]=fixDB(j.doc)});

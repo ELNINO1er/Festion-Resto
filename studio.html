@@ -84,7 +84,7 @@
 <div class="sidescrim" onclick="document.body.classList.remove('menu-on')"></div>
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=5" data-page="studio"></script>
+<script src="data.js?v=6" data-page="studio"></script>
 <script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const COLORS=['#8c1d24','#e8552a','#c2410c','#b45309','#15803d','#0f766e','#1d4ed8','#6d28d9','#be185d','#1c1917'];
@@ -180,7 +180,8 @@ function rForm(pg){const E=!!F._edit;
    <div class="row2"><div>Mode démo<small>Les commandes avancent toutes seules</small></div><span class="sw ${F.auto?'on':''}" data-flag="auto"></span></div><div class="row2"><div>Restaurant actif<small>Sinon l’app affiche « indisponible »</small></div><span class="sw ${F.actif!==false?'on':''}" data-flag="actif"></span></div></div></div>
   <div class="step"><h3><span class="n">${E?4:5}</span>Accès du restaurant</h3><div class="fg">
    <label class="fl"><span>Code d’accès de l’espace resto (4 chiffres)</span><input id="fPin" value="${esc(F.pin)}" inputmode="numeric" maxlength="4"></label>
-   <label class="fl"><span>Adresse courte (dans les liens)</span><input id="fSlug" value="${esc(F.slug)}" ${E?'disabled':''} placeholder="générée depuis le nom"><div class="help2">${E?'Ne change plus après création.':'Ex. index.html?r=chez-tantie-aicha'}</div></label></div></div>
+   <label class="fl"><span>Adresse courte (dans les liens)</span><input id="fSlug" value="${esc(F.slug)}" ${E?'disabled':''} placeholder="générée depuis le nom"><div class="help2">${E?'Ne change plus après création.':'Ex. index.html?r=chez-tantie-aicha'}</div></label>
+   <label class="fl full"><span>ID du magasin Jèko (paiement Wave, Orange Money…)</span><input id="fJeko" value="${esc(F.jekoStore||'')}" placeholder="ex. bef46d28-4b5a-48a4-8fd2-358ed46f499c" autocomplete="off"><div class="help2">Dashboard Jèko › Mes magasins › « Copier l’ID du magasin ». Vide = paiement en espèces uniquement.</div></label></div></div>
   <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn ghost lg" onclick="nav('list')">Annuler</button><button class="btn lg" onclick="saveForm()">${ic('check','sm')} ${E?'Enregistrer les changements':'Créer le restaurant'}</button></div>
   </div><div class="pvw"><div class="pv" id="pv"></div><p class="mut" style="text-align:center;font-size:12px;margin-top:12px">Aperçu de l’app client${E?` · <a href="${withR('index.html',F.slug,'mockup=1')}" target="_blank" rel="noopener" style="color:var(--p);font-weight:600">ouvrir la vraie app</a>`:''}</p></div></div>`;
   $('#fNom').oninput=e=>{F.nom=e.target.value;if(!E)$('#fSlug').placeholder=F.nom?slugify(F.nom):'générée depuis le nom';preview()};
@@ -205,7 +206,8 @@ function drop(zone,input,cb){const run=async f=>{if(!f)return;try{zone.style.opa
 function saveForm(){const nom=$('#fNom').value.trim(),pin=$('#fPin').value.trim();
   if(!nom){$('#fNom').classList.add('err');$('#fNom').focus();return toast('Le nom est obligatoire')}
   if(!/^\d{4}$/.test(pin)){$('#fPin').classList.add('err');return toast('Le code doit avoir 4 chiffres')}
-  const cfg={nom,slo:F.slo,cuisine:F.cuisine,gerant:F.gerant,telGerant:F.telGerant,wa:F.wa,col:F.col,logo:F.logo,cover:F.cover,plan:F.plan,tarif:+F.tarif||0,echeance:F.echeance,modules:{...F.modules},auto:!!F.auto,actif:F.actif!==false,pin};
+  const jk=($('#fJeko').value||'').trim().toLowerCase();if(jk&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(jk)){$('#fJeko').classList.add('err');return toast('ID du magasin Jèko invalide : copiez-le depuis « Mes magasins »')}
+  const cfg={nom,slo:F.slo,cuisine:F.cuisine,gerant:F.gerant,telGerant:F.telGerant,wa:F.wa,col:F.col,logo:F.logo,cover:F.cover,plan:F.plan,tarif:+F.tarif||0,echeance:F.echeance,modules:{...F.modules},auto:!!F.auto,actif:F.actif!==false,pin,jekoStore:jk};
   if(F._edit){mutate(d=>Object.assign(d.cfg,cfg),keyOf(F.slug));toast('Restaurant mis à jour : l’app et l’espace resto changent tout de suite');nav('list');return}
   const s=uniqueSlug($('#fSlug').value.trim()||nom);const db=defaultDB({menu:F.menu,cfg:{...cfg,baseAvis:F.menu==='demo'?1243:0,created:Date.now()}});
   if(!saveDB(db,keyOf(s)))return;ST=loadStudio();ST.slugs.push(s);saveStudio(ST);lastCreated=s;nav('done')}

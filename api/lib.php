@@ -4,7 +4,7 @@ declare(strict_types=1);
 const DEMO_SLUG = 'maison-braise';
 const AUTO_DELAYS = [0, 3500, 9000, 17000, 27000];
 const ADMIN_CFG = ['accepte', 'open', 'close', 'modes', 'pays', 'wa', 'fraisLiv', 'livOfferte', 'fraisServ', 'zones'];
-const HIDDEN_FROM_CLIENT = ['pin', 'gerant', 'telGerant', 'tarif', 'echeance', 'plan', 'created'];
+const HIDDEN_FROM_CLIENT = ['pin', 'gerant', 'telGerant', 'tarif', 'echeance', 'plan', 'created', 'jekoStore'];
 const PAY_LABELS = ['wave' => 'Wave', 'om' => 'Orange Money', 'mtn' => 'MTN MoMo', 'moov' => 'Moov Money', 'cash' => 'Espèces'];
 const RESA_ST = ['attente', 'confirmée', 'refusée', 'annulée'];
 
@@ -141,6 +141,7 @@ function docFor(array $r, string $role, $tok = [], ?int $days = null): array {
   $rid = (int)$r['id'];
   $cfg = jd($r['cfg']);
   $menu = jd($r['menu']);
+  $cfg['enLigne'] = jekoReady($cfg);   // paiement Wave / Orange Money / MTN / Moov réel via Jèko
   if ($role === 'client') foreach (HIDDEN_FROM_CLIENT as $k) unset($cfg[$k]);
   if ($role === 'admin') unset($cfg['pin']);
   $promos = $menu['promos'] ?? [];
@@ -241,88 +242,244 @@ function createResto(string $slug, array $doc): void {
 }
 
 /* ---------- Commande client ---------- */
+const JEKO_METHODS = ['wave' => 'wave', 'om' => 'orange', 'mtn' => 'mtn', 'moov' => 'moov'];
+
+/* Paiement en ligne possible pour ce restaurant ? (clés Jèko dans roro-config.php + magasin Jèko choisi par le studio) */
+function jekoReady(array $cfg): bool {
+  $c = config();
+  return !empty($c['jeko_api_key']) && !empty($c['jeko_api_key_id']) && !empty($cfg['jekoStore']);
+}
+
+/* Vérifie la commande et recalcule tout côté serveur. Ne modifie rien. */
+function buildOrder(array $r, array $o): array {
+  $cfg = jd($r['cfg']); $menu = jd($r['menu']);
+  if (($cfg['actif'] ?? true) === false) fail('Service momentanément indisponible', 403);
+  if (($cfg['accepte'] ?? true) === false) fail('Le restaurant ne prend pas de commandes pour le moment', 409);
+  $mode = (string)($o['mode'] ?? '');
+  if (!in_array($mode, ['livraison', 'emporter', 'place'], true) || (($cfg['modes'][$mode] ?? true) === false)) fail('Mode de commande indisponible');
+  $payKey = array_search((string)($o['pay'] ?? ''), PAY_LABELS, true);
+  if ($payKey === false || (($cfg['pays'][$payKey] ?? true) === false)) fail('Moyen de paiement indisponible');
+  $client = str($o['client'] ?? '', 60); $tel = str($o['tel'] ?? '', 30);
+  if ($client === '' || $tel === '') fail('Nom et téléphone requis');
+
+  $prods = $menu['prods'] ?? [];
+  $idx = [];
+  foreach ($prods as $i => $p) $idx[(string)($p['id'] ?? '')] = $i;
+  $items = []; $need = [];
+  $list = is_array($o['items'] ?? null) ? array_slice($o['items'], 0, 60) : [];
+  if (!$list) fail('Votre panier est vide');
+  foreach ($list as $c) {
+    $pid = (string)($c['id'] ?? '');
+    if (!isset($idx[$pid])) fail('Un plat n’est plus au menu. Vérifiez votre panier.', 409);
+    $p = $prods[$idx[$pid]];
+    $qty = max(1, min(50, (int)($c['qty'] ?? 1)));
+    $unit = (int)($c['unit'] ?? 0);
+    if ($unit < (int)$p['px'] || $unit > (int)$p['px'] + 100000) fail('Les prix ont changé. Vérifiez votre panier.', 409);
+    if (($p['dispo'] ?? true) === false) fail(($p['n'] ?? 'Un plat') . ' : indisponible', 409);
+    $need[$pid] = ($need[$pid] ?? 0) + $qty;
+    $im = (string)($p['img'] ?? '');
+    $items[] = ['id' => $pid, 'n' => (string)$p['n'], 'img' => strncmp($im, 'data:', 5) === 0 ? '' : $im, 'qty' => $qty, 'unit' => $unit, 'ol' => str($c['ol'] ?? '', 200), 'note' => str($c['note'] ?? '', 200)];
+  }
+  foreach ($need as $pid => $q) {
+    $p = $prods[$idx[$pid]];
+    if (isset($p['stock']) && $p['stock'] !== null && (int)$p['stock'] < $q) fail(($p['n'] ?? 'Un plat') . ' : stock insuffisant', 409);
+  }
+
+  /* Totaux recalculés ici : le client ne peut pas choisir son prix */
+  $sub = array_sum(array_map(fn($c) => $c['unit'] * $c['qty'], $items));
+  $disc = 0; $ship = $mode === 'livraison' ? (int)($cfg['fraisLiv'] ?? 0) : 0;
+  $code = str($o['promo'] ?? '', 30);
+  if ($code !== '' && (($cfg['modules']['promos'] ?? true) !== false)) {
+    foreach (($menu['promos'] ?? []) as $pr) {
+      if (($pr['c'] ?? '') !== $code || empty($pr['actif'])) continue;
+      if (!empty($pr['min']) && $sub < (int)$pr['min']) break;
+      $type = $pr['type'] ?? '';
+      if ($type === 'pct') $disc = (int)round($sub * (int)$pr['val'] / 100);
+      elseif ($type === 'fixe') $disc = min($sub, (int)$pr['val']);
+      if ($type === 'livraison') $ship = 0;
+      break;
+    }
+  }
+  if ($sub >= (int)($cfg['livOfferte'] ?? PHP_INT_MAX)) $ship = 0;
+  $serv = $sub ? (int)($cfg['fraisServ'] ?? 0) : 0;
+  $T = ['sub' => $sub, 'disc' => $disc, 'ship' => $ship, 'serv' => $serv, 'tot' => max(0, $sub - $disc + $ship + $serv)];
+  if (isset($o['T']['tot']) && (int)$o['T']['tot'] !== $T['tot']) fail('Le total a changé (prix ou promotion mis à jour). Vérifiez votre panier.', 409);
+
+  $det = [];
+  foreach ((is_array($o['det'] ?? null) ? array_slice($o['det'], 0, 10, true) : []) as $k => $v) $det[str($k, 20)] = str($v, 200);
+
+  return ['order' => ['items' => $items, 'T' => $T, 'mode' => $mode, 'addr' => $mode === 'livraison' ? str($o['addr'] ?? '', 160) : '',
+    'det' => (object)$det, 'pay' => PAY_LABELS[$payKey], 'client' => $client, 'tel' => $tel], 'need' => $need, 'payKey' => $payKey];
+}
+
+/* Enregistre la commande (dans une transaction déjà ouverte, restaurant verrouillé) : numéro, stock, temps réel */
+function commitOrder(array $r, array $order, array $need, string $token, bool $forceStock = false): array {
+  $pdo = db();
+  $menu = jd($r['menu']); $cfg = jd($r['cfg']);
+  $prods = $menu['prods'] ?? [];
+  foreach ($prods as &$p) {
+    $pid = (string)($p['id'] ?? '');
+    if (!isset($need[$pid]) || !isset($p['stock']) || $p['stock'] === null) continue;
+    if (!$forceStock && (int)$p['stock'] < $need[$pid]) fail(($p['n'] ?? 'Un plat') . ' : stock insuffisant', 409);
+    $p['stock'] = max(0, (int)$p['stock'] - $need[$pid]);   // une commande déjà payée est toujours honorée
+  }
+  unset($p);
+  $seq = (int)$r['seq']; $prefix = initials((string)($cfg['nom'] ?? ''));
+  $chk = $pdo->prepare('SELECT 1 FROM orders WHERE restaurant_id=? AND code=?');
+  do { $seq++; $codeO = $prefix . '-' . $seq; $chk->execute([$r['id'], $codeO]); } while ($chk->fetchColumn());
+  $order = ['id' => $codeO, 'at' => nowMs()] + $order + ['st' => 0];
+  putOrder((int)$r['id'], $order, $token);
+  $menu['prods'] = $prods;
+  $pdo->prepare('UPDATE restaurants SET menu=?, seq=?, rev=rev+1 WHERE id=?')->execute([je($menu), $seq, $r['id']]);
+  return $order;
+}
+
+/* Commande sans paiement en ligne : espèces, ou démonstration (paiement simulé) */
 function placeOrder(array $in): array {
   $pdo = db();
   $pdo->beginTransaction();
   try {
     $r = resto($in['r'] ?? '', true);
     if (!$r) fail('Restaurant introuvable', 404);
-    $cfg = jd($r['cfg']); $menu = jd($r['menu']);
-    if (($cfg['actif'] ?? true) === false) fail('Service momentanément indisponible', 403);
-    if (($cfg['accepte'] ?? true) === false) fail('Le restaurant ne prend pas de commandes pour le moment', 409);
-    $o = is_array($in['order'] ?? null) ? $in['order'] : [];
-    $mode = (string)($o['mode'] ?? '');
-    if (!in_array($mode, ['livraison', 'emporter', 'place'], true) || (($cfg['modes'][$mode] ?? true) === false)) fail('Mode de commande indisponible');
-    $payKey = array_search((string)($o['pay'] ?? ''), PAY_LABELS, true);
-    if ($payKey === false || (($cfg['pays'][$payKey] ?? true) === false)) fail('Moyen de paiement indisponible');
-    $client = str($o['client'] ?? '', 60); $tel = str($o['tel'] ?? '', 30);
-    if ($client === '' || $tel === '') fail('Nom et téléphone requis');
-
-    $prods = $menu['prods'] ?? [];
-    $idx = [];
-    foreach ($prods as $i => $p) $idx[(string)($p['id'] ?? '')] = $i;
-    $items = []; $need = [];
-    $list = is_array($o['items'] ?? null) ? array_slice($o['items'], 0, 60) : [];
-    if (!$list) fail('Votre panier est vide');
-    foreach ($list as $c) {
-      $pid = (string)($c['id'] ?? '');
-      if (!isset($idx[$pid])) fail('Un plat n’est plus au menu. Vérifiez votre panier.', 409);
-      $p = $prods[$idx[$pid]];
-      $qty = max(1, min(50, (int)($c['qty'] ?? 1)));
-      $unit = (int)($c['unit'] ?? 0);
-      if ($unit < (int)$p['px'] || $unit > (int)$p['px'] + 100000) fail('Les prix ont changé. Vérifiez votre panier.', 409);
-      if (($p['dispo'] ?? true) === false) fail(($p['n'] ?? 'Un plat') . ' : indisponible', 409);
-      $need[$pid] = ($need[$pid] ?? 0) + $qty;
-      $im = (string)($p['img'] ?? '');
-      $items[] = ['id' => $pid, 'n' => (string)$p['n'], 'img' => strncmp($im, 'data:', 5) === 0 ? '' : $im, 'qty' => $qty, 'unit' => $unit, 'ol' => str($c['ol'] ?? '', 200), 'note' => str($c['note'] ?? '', 200)];
-    }
-    foreach ($need as $pid => $q) {
-      $p = &$prods[$idx[$pid]];
-      if (isset($p['stock']) && $p['stock'] !== null) {
-        if ((int)$p['stock'] < $q) fail(($p['n'] ?? 'Un plat') . ' : stock insuffisant', 409);
-        $p['stock'] = (int)$p['stock'] - $q;
-      }
-      unset($p);
-    }
-
-    /* Totaux recalculés ici : le client ne peut pas choisir son prix */
-    $sub = array_sum(array_map(fn($c) => $c['unit'] * $c['qty'], $items));
-    $disc = 0; $ship = $mode === 'livraison' ? (int)($cfg['fraisLiv'] ?? 0) : 0;
-    $code = str($o['promo'] ?? '', 30);
-    if ($code !== '' && (($cfg['modules']['promos'] ?? true) !== false)) {
-      foreach (($menu['promos'] ?? []) as $pr) {
-        if (($pr['c'] ?? '') !== $code || empty($pr['actif'])) continue;
-        if (!empty($pr['min']) && $sub < (int)$pr['min']) break;
-        $type = $pr['type'] ?? '';
-        if ($type === 'pct') $disc = (int)round($sub * (int)$pr['val'] / 100);
-        elseif ($type === 'fixe') $disc = min($sub, (int)$pr['val']);
-        if ($type === 'livraison') $ship = 0;
-        break;
-      }
-    }
-    if ($sub >= (int)($cfg['livOfferte'] ?? PHP_INT_MAX)) $ship = 0;
-    $serv = $sub ? (int)($cfg['fraisServ'] ?? 0) : 0;
-    $T = ['sub' => $sub, 'disc' => $disc, 'ship' => $ship, 'serv' => $serv, 'tot' => max(0, $sub - $disc + $ship + $serv)];
-    if (isset($o['T']['tot']) && (int)$o['T']['tot'] !== $T['tot']) fail('Le total a changé (prix ou promotion mis à jour). Vérifiez votre panier.', 409);
-
-    $det = [];
-    foreach ((is_array($o['det'] ?? null) ? array_slice($o['det'], 0, 10, true) : []) as $k => $v) $det[str($k, 20)] = str($v, 200);
-
-    $seq = (int)$r['seq']; $prefix = initials((string)($cfg['nom'] ?? ''));
-    $chk = $pdo->prepare('SELECT 1 FROM orders WHERE restaurant_id=? AND code=?');
-    do { $seq++; $codeO = $prefix . '-' . $seq; $chk->execute([$r['id'], $codeO]); } while ($chk->fetchColumn());
-
-    $order = ['id' => $codeO, 'at' => nowMs(), 'items' => $items, 'T' => $T, 'mode' => $mode, 'addr' => $mode === 'livraison' ? str($o['addr'] ?? '', 160) : '',
-              'det' => (object)$det, 'pay' => PAY_LABELS[$payKey], 'client' => $client, 'tel' => $tel, 'st' => 0];
+    $b = buildOrder($r, is_array($in['order'] ?? null) ? $in['order'] : []);
+    $cfg = jd($r['cfg']);
+    if ($b['payKey'] !== 'cash' && (jekoReady($cfg) || empty($cfg['auto']))) fail('Ce moyen de paiement se règle en ligne. Réessayez.', 409);
     $token = bin2hex(random_bytes(16));
-    putOrder((int)$r['id'], $order, $token);
-    $menu['prods'] = $prods;
-    $pdo->prepare('UPDATE restaurants SET menu=?, seq=?, rev=rev+1 WHERE id=?')->execute([je($menu), $seq, $r['id']]);
+    $order = commitOrder($r, $b['order'], $b['need'], $token);
     $pdo->commit();
   } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
   hit('order');
   $r = resto($r['slug']);
   return ['ok' => true, 'order' => $order, 'token' => $token, 'rev' => (int)$r['rev'], 'doc' => docFor($r, roleFor($r['slug']), $in['tok'] ?? [])];
+}
+
+/* ---------- Paiement en ligne Jèko (Wave, Orange Money, MTN, Moov) ----------
+   1. pay_start : on vérifie la commande, on crée une demande de paiement Jèko, le client part sur la page Jèko.
+   2. Le client revient sur l'app (?paid=REF) qui demande pay_status ; Jèko prévient aussi le serveur (webhook).
+   3. Dans les deux cas, on redemande le statut à Jèko : la commande n'est créée que si Jèko dit « success ».
+   Le restaurant ne voit donc que les commandes payées. */
+function ensurePayments(): void {
+  db()->exec("CREATE TABLE IF NOT EXISTS payments (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    restaurant_id INT UNSIGNED NOT NULL,
+    reference VARCHAR(100) NOT NULL UNIQUE,
+    token CHAR(32) NOT NULL,
+    jeko_id VARCHAR(64) NULL,
+    method VARCHAR(20) NOT NULL,
+    amount INT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    error VARCHAR(40) NULL,
+    order_code VARCHAR(40) NULL,
+    draft LONGTEXT NOT NULL,
+    created_ms BIGINT NOT NULL,
+    checked_at INT UNSIGNED NOT NULL DEFAULT 0,
+    KEY ix_pay_jeko (jeko_id),
+    CONSTRAINT fk_pay_r FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}
+function jeko(string $method, string $path, ?array $body = null): array {
+  $c = config();
+  $ch = curl_init(rtrim($c['jeko_api_url'] ?? 'https://api.jeko.africa', '/') . $path);
+  $h = ['X-API-KEY: ' . $c['jeko_api_key'], 'X-API-KEY-ID: ' . $c['jeko_api_key_id'], 'Accept: application/json'];
+  if ($body !== null) { $h[] = 'Content-Type: application/json'; curl_setopt($ch, CURLOPT_POSTFIELDS, je($body)); }
+  curl_setopt_array($ch, [CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $h, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 8]);
+  $raw = curl_exec($ch);
+  $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+  $err = curl_error($ch);
+  curl_close($ch);
+  if ($raw === false) { error_log('[roro] Jèko injoignable : ' . $err); fail('Le service de paiement ne répond pas. Réessayez dans un instant.', 502); }
+  $j = json_decode((string)$raw, true);
+  if ($code >= 400 || !is_array($j)) {
+    error_log('[roro] Jèko ' . $method . ' ' . $path . ' → ' . $code . ' ' . substr((string)$raw, 0, 300));
+    $id = is_array($j) ? (string)($j['id'] ?? $j['code'] ?? '') : '';
+    $msg = [
+      'business_not_enabled_for_api_access' => 'Le compte Jèko n’est pas encore activé pour l’API.',
+      'store_not_found' => 'Le magasin Jèko de ce restaurant est introuvable. Prévenez le restaurant.',
+      'unsupported_payment_method' => 'Ce moyen de paiement n’est pas activé sur le compte Jèko.',
+      'monthly_collection_limit_exceeded' => 'Le plafond de paiements du restaurant est atteint. Payez en espèces.',
+      'operating_balance_limit_exceeded' => 'Le plafond de paiements du restaurant est atteint. Payez en espèces.',
+    ][$id] ?? 'Le paiement n’a pas pu démarrer. Réessayez ou payez en espèces.';
+    fail($msg, 502);
+  }
+  return $j;
+}
+function siteUrl(): string {
+  $c = config();
+  if (!empty($c['site_url'])) return rtrim($c['site_url'], '/');
+  $dir = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'))), '/');
+  return 'https://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir;
+}
+
+function payStart(array $in): array {
+  ensurePayments();
+  $r = resto($in['r'] ?? '');
+  if (!$r) fail('Restaurant introuvable', 404);
+  $cfg = jd($r['cfg']);
+  if (!jekoReady($cfg)) fail('Le paiement en ligne n’est pas encore activé pour ce restaurant.', 409);
+  $b = buildOrder($r, is_array($in['order'] ?? null) ? $in['order'] : []);
+  if (!isset(JEKO_METHODS[$b['payKey']])) fail('Choisissez Wave, Orange Money, MTN ou Moov pour payer en ligne.');
+  $amount = (int)$b['order']['T']['tot'];
+  if ($amount < 100) fail('Montant trop faible pour un paiement en ligne');
+  $ref = 'RR' . strtoupper(substr(preg_replace('/[^a-z0-9]/', '', $r['slug']), 0, 10)) . '-' . strtoupper(bin2hex(random_bytes(6)));
+  $token = bin2hex(random_bytes(16));
+  db()->prepare('INSERT INTO payments (restaurant_id,reference,token,method,amount,draft,created_ms) VALUES (?,?,?,?,?,?,?)')
+    ->execute([$r['id'], $ref, $token, $b['payKey'], $amount, je(['order' => $b['order'], 'need' => $b['need']]), nowMs()]);
+  hit('order');
+  $back = siteUrl() . '/index.html?r=' . rawurlencode($r['slug']);
+  $res = jeko('POST', '/partner_api/payment_requests', [
+    'storeId' => (string)$cfg['jekoStore'], 'amountCents' => $amount * 100, 'currency' => 'XOF', 'reference' => $ref,
+    'paymentDetails' => ['type' => 'redirect', 'data' => ['paymentMethod' => JEKO_METHODS[$b['payKey']], 'successUrl' => $back . '&paid=' . $ref, 'errorUrl' => $back . '&payerr=' . $ref]],
+  ]);
+  if (empty($res['id']) || empty($res['redirectUrl'])) fail('Le paiement n’a pas pu démarrer. Réessayez.', 502);
+  db()->prepare('UPDATE payments SET jeko_id=? WHERE reference=?')->execute([(string)$res['id'], $ref]);
+  return ['ok' => true, 'reference' => $ref, 'token' => $token, 'redirectUrl' => (string)$res['redirectUrl'], 'amount' => $amount];
+}
+
+/* Demande le statut à Jèko et, si payé, crée la commande (une seule fois, même si on est appelé plusieurs fois) */
+function payCheck(array $p, bool $force = false): array {
+  if ($p['status'] === 'success' || !$p['jeko_id'] || ($p['status'] === 'error' && !$force)) return $p;
+  if (!$force && time() - (int)$p['checked_at'] < 3) return $p;
+  db()->prepare('UPDATE payments SET checked_at=? WHERE id=?')->execute([time(), $p['id']]);
+  $j = jeko('GET', '/partner_api/payment_requests/' . rawurlencode($p['jeko_id']));
+  $st = (string)($j['status'] ?? 'pending');
+  if (($j['reference'] ?? $p['reference']) !== $p['reference'] || ($j['id'] ?? '') !== $p['jeko_id']) return $p;
+  if ($st === 'error') {
+    db()->prepare("UPDATE payments SET status='error', error=? WHERE id=? AND status<>'success'")->execute([str($j['errorReason'] ?? 'FAILED', 40), $p['id']]);
+  } elseif ($st === 'success') {
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+      $q = $pdo->prepare('SELECT * FROM payments WHERE id=? FOR UPDATE');
+      $q->execute([$p['id']]);
+      $p2 = $q->fetch();
+      if ($p2 && $p2['status'] !== 'success') {   // un paiement confirmé en retard est quand même honoré
+        $q = $pdo->prepare('SELECT * FROM restaurants WHERE id=? FOR UPDATE');
+        $q->execute([$p['restaurant_id']]);
+        $r = $q->fetch();
+        $d = jd($p2['draft']);
+        $order = $d['order']; $order['paid'] = ['ref' => $p2['reference'], 'via' => 'Jèko', 'tx' => str($j['transaction']['id'] ?? '', 60)];
+        $o = commitOrder($r, $order, $d['need'] ?? [], $p2['token'], true);
+        $pdo->prepare("UPDATE payments SET status='success', order_code=? WHERE id=?")->execute([$o['id'], $p2['id']]);
+      }
+      $pdo->commit();
+    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+  }
+  $q = db()->prepare('SELECT * FROM payments WHERE id=?');
+  $q->execute([$p['id']]);
+  return $q->fetch();
+}
+
+function payStatus(array $in): array {
+  ensurePayments();
+  $q = db()->prepare('SELECT * FROM payments WHERE reference=?');
+  $q->execute([str($in['ref'] ?? '', 100)]);
+  $p = $q->fetch();
+  if (!$p || !hash_equals($p['token'], (string)($in['token'] ?? ''))) fail('Paiement introuvable', 404);
+  $p = payCheck($p);
+  $out = ['ok' => true, 'status' => $p['status'], 'error' => $p['error'], 'amount' => (int)$p['amount']];
+  if ($p['status'] === 'success') $out['order'] = $p['order_code'];
+  if ($p['status'] === 'pending' && nowMs() - (int)$p['created_ms'] > 31 * 60000) $out['status'] = 'error';   // Jèko expire au bout de 30 min
+  return $out;
 }
 
 /* ---------- Modifications envoyées par les pages ----------

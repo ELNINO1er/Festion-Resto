@@ -98,6 +98,16 @@ try {
     out(placeOrder($in));
   }
 
+  /* ---------- Paiement en ligne Jèko ---------- */
+  case 'pay_start': {
+    throttle('order', 30, 3600, 'Trop de commandes depuis ce téléphone. Réessayez plus tard.');
+    out(payStart($in));
+  }
+  case 'pay_status': {
+    throttle('paystatus', 600, 3600, 'Trop de vérifications. Réessayez plus tard.');
+    out(payStatus($in));
+  }
+
   /* ---------- Modifications (gérant, studio, et quelques actions client) ---------- */
   case 'sync': {
     $r = resto($in['r'] ?? '');

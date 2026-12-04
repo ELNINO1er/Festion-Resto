@@ -154,7 +154,7 @@ table.t{width:100%;border-collapse:collapse;background:#fff}
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="bulk" id="bulk"></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=5" data-page="admin"></script>
+<script src="data.js?v=6" data-page="admin"></script>
 <script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const AUTH='rorodevAdmin:'+SLUG;
@@ -460,7 +460,7 @@ function rSettings(pg){const c=DB.cfg,sup=studioSupport();const L=[['Lien de vot
    <label class="fl"><span>Livraison offerte dès (F)</span><input type="number" min="0" step="1000" value="${c.livOfferte}" onchange="setCfg('livOfferte',Math.max(0,+this.value||0))"></label>
    <label class="fl"><span>Frais de service (F)</span><input type="number" min="0" step="100" value="${c.fraisServ}" onchange="setCfg('fraisServ',Math.max(0,+this.value||0))"></label>
    <label class="fl full"><span>Quartiers livrés (un par ligne)</span><textarea style="height:140px" onchange="setCfg('zones',this.value.split('\\n').map(s=>s.trim()).filter(Boolean))">${esc(c.zones.join('\n'))}</textarea></label></div></div>
-  <div class="card"><h3>Moyens de paiement</h3>${PAYS.map(([k,n,,col,l])=>`<div class="row2"><span style="display:flex;gap:10px;align-items:center"><span style="width:34px;height:34px;border-radius:10px;background:${col};color:${k==='mtn'?'#222':'#fff'};display:grid;place-items:center;font-weight:800;font-size:11px">${l}</span>${n}</span><span class="sw ${c.pays[k]!==false?'on':''}" onclick="togMap('pays','${k}')"></span></div>`).join('')}</div>
+  <div class="card"><h3>Moyens de paiement</h3>${c.enLigne?`<div class="row2" style="background:#e7f6ec;border-radius:12px;padding:10px 12px;margin-bottom:6px"><div><b style="color:#16783c">Paiement en ligne actif</b><small>Wave, Orange Money, MTN et Moov passent par Jèko. Une commande n’arrive ici qu’une fois payée.</small></div></div>`:`<div class="lock" style="margin-bottom:8px">${ic('alert','xs')} Paiement en ligne non activé : vos clients ne voient que « Espèces ». ${esc(sup.agence)} peut l’activer.</div>`}${PAYS.map(([k,n,,col,l])=>`<div class="row2"><span style="display:flex;gap:10px;align-items:center"><span style="width:34px;height:34px;border-radius:10px;background:${col};color:${k==='mtn'?'#222':'#fff'};display:grid;place-items:center;font-weight:800;font-size:11px">${l}</span>${n}</span><span class="sw ${c.pays[k]!==false?'on':''}" onclick="togMap('pays','${k}')"></span></div>`).join('')}</div>
   <div class="card"><h3>Code d’accès</h3>${SLUG===DEMO_SLUG&&!DATA.me().studio?`<p class="mut" style="font-size:13px">Sur la démonstration, le code reste 1234.</p>`:`<p class="mut" style="font-size:13px;margin-bottom:6px">Le code à 4 chiffres qui ouvre cet espace. Après un changement, les autres appareils connectés sont déconnectés.</p>
    <div class="fg"><label class="fl full"><span>Code actuel</span><input id="pcO" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password"></label>
    <label class="fl"><span>Nouveau code</span><input id="pcN" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>
