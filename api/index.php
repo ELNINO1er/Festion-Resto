@@ -18,7 +18,7 @@ try {
     autoAdvance($r);
     $r = resto($r['slug']);
     out(['ok' => true, 'exists' => true, 'me' => me(), 'studio' => studioInfo(),
-         'rev' => (int)$r['rev'], 'doc' => docFor($r, roleFor($r['slug']), $in['tok'] ?? [])]);
+         'rev' => (int)$r['rev'], 'opt' => optCatalogClient(), 'doc' => docFor($r, roleFor($r['slug']), $in['tok'] ?? [])]);
   }
   case 'rev': {                        // signal léger pour le temps réel (appelé toutes les 4 s)
     if (!empty($in['all'])) { needStudio(); out(['ok' => true, 'rev' => studioSig()]); }

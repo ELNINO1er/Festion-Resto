@@ -154,7 +154,7 @@ table.t{width:100%;border-collapse:collapse;background:#fff}
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="bulk" id="bulk"></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=7" data-page="admin"></script>
+<script src="data.js?v=8" data-page="admin"></script>
 <script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const AUTH='rorodevAdmin:'+SLUG;
@@ -445,7 +445,12 @@ function resaCard(r){const d=new Date(r.date+'T12:00');const[hh,mm]=String(r.h).
   ${r.ms?`<div style="font-size:13px;background:var(--soft);padding:8px 12px;border-radius:10px">“${esc(r.ms)}”</div>`:''}<div class="mut" style="font-size:12px">${esc(r.tel)} · demandé il y a ${ago(r.at)}</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">${r.st==='attente'?`<button class="btn sm" onclick="setResa('${r.id}','confirmée')">${ic('check','xs')} Confirmer</button><button class="btn red sm" onclick="setResa('${r.id}','refusée')">Refuser</button>`:''}<button class="ib sm" onclick="waResa('${r.id}')">${ic('msg','xs')}</button></div></div>`}
 function resaModal(){modal(`<h2>Nouvelle réservation</h2><p class="sub">Pour un client qui appelle : elle s’ajoute au planning, déjà confirmée.</p><div class="fg"><label class="fl"><span>Nom *</span><input id="rN"></label><label class="fl"><span>Téléphone</span><input id="rT" inputmode="tel"></label><label class="fl"><span>Date</span><input id="rD" type="date" value="${isoIn(0)}"></label><label class="fl"><span>Heure</span><input id="rH" type="time" value="20:00"></label><label class="fl"><span>Personnes</span><input id="rP" type="number" min="1" value="2"></label><label class="fl"><span>Espace</span><select id="rZ"><option>Terrasse</option><option>Salle</option><option>Salon privé</option></select></label><label class="fl full"><span>Note</span><input id="rM" placeholder="Anniversaire, chaise bébé…"></label></div><div class="mft"><button class="btn ghost" onclick="closeModal()">Annuler</button><button class="btn" onclick="addResa()">Ajouter</button></div>`)}
-function addResa(){const n=$('#rN').value.trim();if(!n)return $('#rN').classList.add('err');save(d=>d.resas.unshift({id:'R'+uid(),date:$('#rD').value,h:$('#rH').value,n:Math.max(1,+$('#rP').value||1),z:$('#rZ').value,nom:n,tel:$('#rT').value.trim(),ms:$('#rM').value.trim(),st:'confirmée',at:Date.now()}),'Réservation ajoutée');closeModal();rfilter='confirmée';render()}
+function nowAt(tz){const f=z=>new Intl.DateTimeFormat('en-CA',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  let p;try{p=f(tz||'Africa/Abidjan')}catch(e){p=f('Africa/Abidjan')}const g=t=>p.find(x=>x.type===t).value;return{date:g('year')+'-'+g('month')+'-'+g('day'),hm:g('hour')+':'+g('minute')}}
+function addResa(){const n=$('#rN').value.trim();if(!n)return $('#rN').classList.add('err');
+  const dv=$('#rD').value,hv=$('#rH').value,nw=nowAt(DB.cfg.tz);if(!/^\d{4}-\d{2}-\d{2}$/.test(dv)){$('#rD').classList.add('err');return toast('Choisissez une date valide')}
+  if(!/^\d{2}:\d{2}$/.test(hv)){$('#rH').classList.add('err');return toast('Choisissez une heure valide')}
+  if(dv<nw.date||(dv===nw.date&&hv<=nw.hm)){$('#rD').classList.add('err');return toast('Ce créneau est déjà passé : choisissez une date et une heure à venir')}save(d=>d.resas.unshift({id:'R'+uid(),date:$('#rD').value,h:$('#rH').value,n:Math.max(1,+$('#rP').value||1),z:$('#rZ').value,nom:n,tel:$('#rT').value.trim(),ms:$('#rM').value.trim(),st:'confirmée',at:Date.now()}),'Réservation ajoutée');closeModal();rfilter='confirmée';render()}
 function setResa(id,st){save(d=>{d.resas.find(r=>r.id===id).st=st},'Réservation '+st);render()}
 function waResa(id){const r=DB.resas.find(x=>x.id===id);const d=new Date(r.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
   const t=r.st==='confirmée'?`Bonjour ${r.nom}, ${DB.cfg.nom} confirme votre table pour ${r.n} personne(s) le ${d} à ${r.h} (${r.z}). À bientôt !`:r.st==='refusée'?`Bonjour ${r.nom}, désolé, ${DB.cfg.nom} est complet le ${d} à ${r.h}. Pouvons-nous vous proposer un autre horaire ?`:`Bonjour ${r.nom}, ${DB.cfg.nom} a bien reçu votre demande pour le ${d} à ${r.h}.`;

@@ -84,7 +84,7 @@
 <div class="sidescrim" onclick="document.body.classList.remove('menu-on')"></div>
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=7" data-page="studio"></script>
+<script src="data.js?v=8" data-page="studio"></script>
 <script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const COLORS=['#8c1d24','#e8552a','#c2410c','#b45309','#15803d','#0f766e','#1d4ed8','#6d28d9','#be185d','#1c1917'];
@@ -221,9 +221,16 @@ function sendLinks(slug){const c=loadDB(keyOf(slug)).cfg;const t=telWa(c.telGera
 function copy(u){(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Copié')).catch(()=>prompt('Copiez :',u))}
 
 /* ===== Réglages du studio ===== */
+/* Jèko : « configuration renseignée » n'est pas « encaissement réel validé » */
+function jekoBox(j){if(!j)return'';const L=(ok,t,d)=>`<div style="display:flex;gap:8px;margin-top:6px;font-size:13px"><b style="color:${ok?'#1f7a4d':'#b42318'};width:14px">${ok?'✓':'✗'}</b><span><b>${t}</b>${d?`<br><span class="mut">${d}</span>`:''}</span></div>`;
+  const conf=j.cles&&j.magasin;const reel=j.encaisse>0&&!j.simule;
+  return `<div style="margin-top:12px;padding:12px 14px;border:1px solid #e8e2da;border-radius:12px">
+  ${L(conf,'Configuration Jèko renseignée',conf?'Clés API et ID du magasin en place : les restaurants voient « Payer mon abonnement ».':[!j.cles&&'Clés API manquantes dans roro-config.php',!j.magasin&&'ID du magasin à saisir ci-dessus'].filter(Boolean).join(' · '))}
+  ${L(j.webhook,j.webhook?'Secret du webhook renseigné':'Secret du webhook manquant',j.webhook?'':'Ajoutez jeko_webhook_secret dans roro-config.php. Sans lui, un paiement n’est confirmé que si le gérant revient dans son espace après avoir payé.')}
+  ${L(reel,'Encaissement réel validé',j.simule?'Jèko simulé (adresse de test dans roro-config.php) : aucun encaissement réel possible.':reel?`${j.encaisse} paiement${j.encaisse>1?'s':''} confirmé${j.encaisse>1?'s':''} par Jèko · dernier le ${new Date(j.dernier).toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'})}`:'Pas encore : faites un premier paiement réel de 100 F depuis l’espace d’un restaurant de test.')}</div>`}
 function rSettings(pg){pg.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(380px,1fr));align-items:start">
   <div class="card"><h3>Votre agence</h3><div class="fg"><label class="fl full"><span>Nom de l’agence</span><input id="sAg" value="${esc(ST.agence)}"></label><label class="fl full"><span>WhatsApp support</span><input id="sSup" value="${esc(ST.support)}" placeholder="225 07 00 00 00 00"><div class="help2">Affiché dans l’espace de chaque restaurant (« Besoin d’aide ? »).</div></label>
-  <label class="fl full"><span>ID du magasin Jèko pour les abonnements</span><input id="sJk" value="${esc(ST.jekoSubStore)}" placeholder="ex. bef46d28-4b5a-48a4-8fd2-358ed46f499c" autocomplete="off"><div class="help2">${ST.abo?'✓ Paiement des abonnements actif : les restaurants voient « Payer mon abonnement ».':'Collez l’ID du magasin (Jèko › Mes magasins). Les clés Jèko se mettent dans roro-config.php.'}</div></label><label class="fl full"><span>Nouveau mot de passe du studio</span><input id="sPin" type="password" autocomplete="new-password" placeholder="Laisser vide pour ne pas changer"><div class="help2">8 caractères minimum.</div></label></div><button class="btn" style="margin-top:14px" onclick="saveSt()">Enregistrer</button></div>
+  <label class="fl full"><span>ID du magasin Jèko pour les abonnements</span><input id="sJk" value="${esc(ST.jekoSubStore)}" placeholder="ex. bef46d28-4b5a-48a4-8fd2-358ed46f499c" autocomplete="off"><div class="help2">Jèko › Mes magasins › « Copier l’ID du magasin ». Les clés et le secret du webhook se mettent dans roro-config.php.</div>${jekoBox(ST.jeko)}</label><label class="fl full"><span>Nouveau mot de passe du studio</span><input id="sPin" type="password" autocomplete="new-password" placeholder="Laisser vide pour ne pas changer"><div class="help2">8 caractères minimum.</div></label></div><button class="btn" style="margin-top:14px" onclick="saveSt()">Enregistrer</button></div>
   <div class="card"><h3>Abonnements payés en ligne</h3>${ST.subs.length?ST.subs.map(x=>`<div class="row2"><div><b>${esc(x.nom)}</b><small>${new Date(x.at).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'})} · ${esc(x.via)}${x.status==='success'?' · jusqu’au '+fmtD(x.jusqua):''}</small></div><span class="pill ${x.status==='success'?'ok':'ko'}">${x.status==='success'?fmt(x.montant):'Échoué'}</span></div>`).join(''):`<p class="mut" style="font-size:13px">Aucun paiement pour l’instant. Les restaurants paient depuis leur espace (Réglages ou bandeau du tableau de bord).</p>`}</div>
   <div class="card"><h3>Sauvegardes</h3><p class="mut" style="font-size:13px;margin-bottom:12px">Les données sont enregistrées dans la base MySQL du serveur. Vous pouvez aussi exporter un restaurant (menu ⋯ d’une carte) pour en garder une copie.</p>
   <div class="row2"><div><b>Remettre la démo à zéro</b><small>Recrée Maison Braise avec son menu et ses commandes d’exemple</small></div><button class="btn red sm" onclick="resetDemo()">Réinitialiser</button></div></div></div>`}

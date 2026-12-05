@@ -37,14 +37,8 @@ const SEED_PRODS=[
 {id:'x3',c:'boisson',n:'Jus d’orange pressé',img:'orange',px:2000,r:4.6,nr:91,t:5,d:'Oranges pressées minute, sans sucre ajouté.',tags:[],stock:null}];
 const SEED_PROMOS=[{c:'BIENVENUE',n:'Bienvenue',d:'10 % sur votre première commande',type:'pct',val:10,min:0,actif:true,img:'poulet-oignons'},{c:'GRILL20',n:'Soirée grillades',d:'20 % dès 15 000 F de commande',type:'pct',val:20,min:15000,actif:true,img:'mixte'},{c:'LIVRAISON0',n:'Livraison offerte',d:'La livraison est gratuite, sans minimum',type:'livraison',val:0,min:0,actif:true,img:'garba'}];
 const SEED_REV=[{id:'r1',n:'Mariam T.',s:5,at:Date.now()-2*864e5,t:'Le poulet braisé est parfait : bien mariné, tendre, et la livraison est arrivée chaude en 25 minutes. Je recommande !',rep:'Merci Mariam, à très bientôt !'},{id:'r2',n:'Jean-Marc K.',s:5,at:Date.now()-4*864e5,t:'Commander depuis l’app est très simple. Le paiement Wave marche bien et on voit où en est la commande.'},{id:'r3',n:'Fatou D.',s:4,at:Date.now()-7*864e5,t:'Garba généreux et bien pimenté. Le bissap maison est top. Un peu d’attente le vendredi soir.'},{id:'r4',n:'Serge B.',s:5,at:Date.now()-14*864e5,t:'Le plateau mixte pour 2 vaut vraiment le coup. On a réservé la terrasse via l’app, tout était prêt.'},{id:'r5',n:'Awa C.',s:5,at:Date.now()-21*864e5,t:'Fondant au chocolat incroyable. Accueil chaleureux et service rapide.'}];
-/* Options proposées selon la catégorie */
-const OPT={
-grill:[{id:'taille',n:'Portion',req:1,t:'seg',ch:[['Normale',0],['XL',2500]]},{id:'acc',n:'Accompagnement',req:1,t:'grid',ch:[['Attiéké',0],['Alloco',500],['Frites',500],['Riz',0]]},{id:'pim',n:'Piment',t:'spice'},{id:'ext',n:'Suppléments',t:'many',ch:[['🧅','Oignons grillés',300],['🥚','Œuf',500],['🥑','Avocat',800],['🌶️','Sauce piment',0]]}],
-ivoir:[{id:'pim',n:'Piment',t:'spice'},{id:'ext',n:'Suppléments',t:'many',ch:[['🐟','Thon en plus',1000],['🍌','Alloco',1000],['🥚','Œuf',500],['🥑','Avocat',800]]}],
-burger:[{id:'style',n:'Style',req:1,t:'seg',ch:[['Classique',0],['Double',2000],['Bacon bœuf',1500]]},{id:'pim',n:'Piment',t:'spice'},{id:'ext',n:'Suppléments',t:'many',ch:[['🧀','Cheddar',500],['🧅','Oignons caramélisés',500],['🍟','Frites',1000],['🥚','Œuf',500]]}],
-pizza:[{id:'taille',n:'Taille',req:1,t:'seg',ch:[['Moyenne',0],['Grande',2500],['Familiale',5000]]},{id:'ext',n:'Suppléments',t:'many',ch:[['🧀','Mozzarella',1000],['🍄','Champignons',700],['🫒','Olives',500],['🌶️','Piment',0]]}],
-dessert:[{id:'ext',n:'Suppléments',t:'many',ch:[['🍨','Boule vanille',1000],['🍦','Chantilly',500],['🍓','Coulis de fruits',500]]}],
-boisson:[{id:'taille',n:'Format',req:1,t:'seg',ch:[['33 cl',0],['50 cl',500],['1 L',1500]]},{id:'glace',n:'Service',req:1,t:'seg',ch:[['Avec glaçons',0],['Sans glaçons',0]]}]};
+/* Options selon la catégorie : envoyées par le serveur (api/options.php), seule référence des suppléments et de leurs prix */
+const OPT={};
 const SPICE=['Doux','Moyen','Épicé'];
 const MODES=[['livraison','Livraison','moto'],['emporter','À emporter','bag'],['place','Sur place','table']];
 const PAYS=[['wave','Wave','Paiement instantané','#1dc3f0','W'],['om','Orange Money','Code de confirmation par SMS','#ff7900','OM'],['mtn','MTN MoMo','Validation sur votre téléphone','#ffcb05','M'],['moov','Moov Money','Validation sur votre téléphone','#0067b1','Mv'],['cash','Espèces','À la livraison ou au comptoir','#2a2a2a','F']];
@@ -171,7 +165,7 @@ function mutate(fn,key=DB_KEY){const d=loadDB(key);const r=fn(d);saveDB(d,key);r
 function resetDB(key=DB_KEY){const d=defaultDB();CACHE[key]=clone(d);enqueue({t:'reset',key,doc:d});return loadDB(key)}
 function deleteResto(slug){delete CACHE[keyOf(slug)];enqueue({t:'delete',key:keyOf(slug)})}
 /* Studio RORO DEV */
-function loadStudio(){return{v:1,pin:'',agence:SERVER.studio.agence||'RORO DEV',support:SERVER.studio.support||'',jekoSubStore:SERVER.studio.jekoSubStore||'',abo:!!SERVER.studio.abo,subs:SERVER.subs||[],slugs:Object.keys(CACHE).map(slugOfKey)}}
+function loadStudio(){return{v:1,pin:'',agence:SERVER.studio.agence||'RORO DEV',support:SERVER.studio.support||'',jekoSubStore:SERVER.studio.jekoSubStore||'',abo:!!SERVER.studio.abo,jeko:SERVER.studio.jeko||null,subs:SERVER.subs||[],slugs:Object.keys(CACHE).map(slugOfKey)}}
 function saveStudio(s){const b={};if(s.agence!==SERVER.studio.agence)b.agence=s.agence;if(s.support!==SERVER.studio.support)b.support=s.support;if(s.jekoSubStore!=null&&s.jekoSubStore!==(SERVER.studio.jekoSubStore||''))b.jekoSubStore=s.jekoSubStore;if(s.password)b.password=s.password;
   if(!Object.keys(b).length)return;Object.assign(SERVER.studio,{agence:s.agence,support:s.support},s.jekoSubStore!=null?{jekoSubStore:s.jekoSubStore}:{});enqueue({t:'studio',body:b})}
 function studioSupport(){return{agence:SERVER.studio.agence||'RORO DEV',wa:SERVER.studio.support||''}}
@@ -223,6 +217,7 @@ function takeDoc(key,doc,rev){if(QUEUE.some((j,i)=>i>0&&j.key===key))return;
   if(canon(CACHE[key])!==before)fire(key)}
 function fire(key){try{window.dispatchEvent(new StorageEvent('storage',{key}))}catch(e){}}
 async function loadDoc(notify){const j=await api('doc',{r:SLUG,tok:toks()});SERVER.me=j.me;SERVER.studio=j.studio;
+  if(j.opt){for(const k in OPT)delete OPT[k];Object.assign(OPT,j.opt)}
   if(!j.exists){if(CACHE[DB_KEY]){delete CACHE[DB_KEY];if(notify)fire(DB_KEY)}return}
   if(notify)takeDoc(DB_KEY,j.doc,j.rev);else{CACHE[DB_KEY]=fixDB(j.doc);SERVER.rev=j.rev}}
 async function loadAll(notify){const j=await api('studio',{});SERVER.me=j.me;SERVER.studio=j.studio;if(!j.restos)return;SERVER.rev=j.rev;SERVER.subs=j.subs||[];

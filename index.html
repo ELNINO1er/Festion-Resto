@@ -598,7 +598,7 @@ input[type=range]{width:100%;accent-color:var(--p)}
     <div class="homeind"></div>
   </div></div>
 </div>
-<script src="data.js?v=7" data-page="client"></script>
+<script src="data.js?v=8" data-page="client"></script>
 <script type="text/x-app">
 /* ================= Catalogue (géré dans admin.html) ================= */
 let DB,CFG,MOD={},CATS,P,PROMOS,GAL,catSig='',S=null;
@@ -609,7 +609,7 @@ const enabledModes=()=>MODES.filter(m=>CFG.modes[m[0]]!==false);
 const enabledPays=()=>PAYS.filter(p=>CFG.pays[p[0]]!==false&&(p[0]==='cash'||CFG.enLigne||CFG.auto));
 const catName=id=>(CATS.find(c=>c.id===id)||{n:''}).n;
 function syncDB(){DB=dbExists()?loadDB():defaultDB({menu:'vide'});CFG=DB.cfg;MOD=CFG.modules||{};CATS=DB.cats;P=DB.prods;PROMOS=MOD.promos!==false?DB.promos.filter(p=>p.actif):[];GAL=MOD.galerie!==false?DB.gallery:[];
-  if(S){S.cart=S.cart.filter(c=>byId(c.id));if(S.promo&&!PROMOS.find(p=>p.c===S.promo))S.promo=null;
+  if(S){S.cart=S.cart.filter(c=>byId(c.id));repriceCart();if(S.promo&&!PROMOS.find(p=>p.c===S.promo))S.promo=null;
     const mm=enabledModes();if(mm.length&&!mm.find(m=>m[0]===S.mode))S.mode=mm[0][0]}}
 
 /* ================= État du client (son téléphone) ================= */
@@ -696,7 +696,7 @@ function rHome(){
   ${pauseHTML()}
   <button class="search rv" style="animation-delay:.15s" onclick="openSearch()">${ic('search')} Rechercher un plat, une boisson…<span class="f" onclick="event.stopPropagation();filterSheet()">${ic('filter','sm')}</span></button>
   <div class="pad rv" style="margin-top:18px;animation-delay:.2s">${segMode('home')}</div>
-  ${bns.length?`<div class="banners rv" style="animation-delay:.25s"><div class="hs" id="bnS">${bns.map((p,i)=>`<div class="bn ${cls[i]} ${i?'':'on'}"><small>${esc(p.n)}</small><h3>${esc(p.d)}</h3><button class="go" data-code="${esc(p.c)}" onclick="applyPromo(this.dataset.code,1)">Code ${esc(p.c)} ${ic('arrow','xs')}</button><img src="${img(p.img||'poulet-oignons')}" alt=""></div>`).join('')}</div><div class="dots" id="bnD">${bns.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>`:''}
+  ${bns.length?`<div class="banners rv" style="animation-delay:.25s"><div class="hs" id="bnS">${bns.map((p,i)=>`<div class="bn ${cls[i]} ${i?'':'on'}"><small>${esc(promoTitle(p))}</small><h3>${esc(p.d)}</h3><button class="go" data-code="${esc(p.c)}" onclick="applyPromo(this.dataset.code,1)">Code ${esc(p.c)} ${ic('arrow','xs')}</button><img src="${img(p.img||'poulet-oignons')}" alt=""></div>`).join('')}</div><div class="dots" id="bnD">${bns.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>`:''}
   <div class="sec rv" style="animation-delay:.3s"><div class="sec-h pad"><h2 class="h2">Catégories</h2><button class="see" onclick="go('menu')">Tout voir ${ic('chev','sm')}</button></div>
   <div class="hs cats">${CATS.map(c=>`<button class="cat" onclick="go('menu',{cat:'${c.id}'})"><span class="ci"><img src="${img(c.img)}" alt=""></span>${esc(c.n)}</button>`).join('')}</div></div>
   ${chefs.length?`<div class="sec rv" style="animation-delay:.35s"><div class="sec-h pad"><h2 class="h2">Le choix du chef</h2><div class="dots" id="chD">${chefs.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div></div>
@@ -742,7 +742,7 @@ function rMenu(opt={}){
   <div class="rname"><h2>${esc(CFG.nom)} <span class="vf">${icf('verified','sm')}</span></h2><div class="l1">${ic('pin','xs')} ${esc(CFG.slo)}</div><div class="l2"><span class="stars">${icf('star','xs')} ${avgRating()}</span><span class="mut">(${nAvis()} avis)</span>·<span class="mut">20–30 min</span></div></div>
   ${pauseHTML()}
   <div class="pad" style="margin-top:16px">${segMode('menu')}</div>
-  ${pr?`<button class="coupon" onclick="setRtab('offres')"><span class="pc">${promoLabel(pr)}</span><span><b>${esc(pr.n)}</b><small>${esc(pr.d)} · code ${esc(pr.c)}</small></span>${ic('chev','sm')}</button>`:''}
+  ${pr?`<button class="coupon" onclick="setRtab('offres')"><span class="pc">${promoLabel(pr)}</span><span><b>${esc(promoTitle(pr))}</b><small>${esc(pr.d)} · code ${esc(pr.c)}</small></span>${ic('chev','sm')}</button>`:''}
   <div class="rtabs" id="rtabs"><button data-r="menu">Menu</button>${MOD.avis!==false?'<button data-r="avis">Avis</button>':''}${MOD.promos!==false?'<button data-r="offres">Offres</button>':''}${MOD.galerie!==false?'<button data-r="galerie">Galerie</button>':''}<span class="ul" id="rul"></span></div>
   <div class="rpane" id="rp-menu"></div><div class="rpane" id="rp-avis"></div><div class="rpane" id="rp-offres"></div><div class="rpane" id="rp-galerie"></div>`;
   bindSeg('menu');
@@ -788,7 +788,9 @@ function reviewSheet(){rs=5;sheet(`<h3>Votre avis compte</h3><p class="sub">Comm
   $$('#sp button').forEach(b=>b.onclick=()=>{rs=+b.dataset.s;$$('#sp button').forEach(x=>x.classList.toggle('on',+x.dataset.s<=rs))})}
 function sendReview(){const t=$('#rvT').value.trim();if(t.length<3){$('#rvT').classList.add('err');$('#rvT').focus();return}
   const r={id:uid(),n:S.user.nom,s:rs,at:Date.now(),t};lastRev=r.id;mutate(d=>d.reviews.unshift(r));syncDB();catSig=sigOf(DB);S.pts+=20;save();closeSheet();rAvis();toast('Merci ! +20 points fidélité')}
-function rOffres(){$('#rp-offres').innerHTML=(PROMOS.length?`<div class="offers">${PROMOS.map(p=>`<div class="offer"><div class="l">${promoLabel(p)}<small>${p.type==='livraison'?'livraison':'remise'}</small></div><div class="r"><b>${esc(p.n)}</b><p>${esc(p.d)}</p><code>${esc(p.c)}</code><button class="ap ${S.promo===p.c?'ok':''}" data-code="${esc(p.c)}" onclick="applyPromo(this.dataset.code);rOffres()">${S.promo===p.c?'Appliqué ✓':'Appliquer'}</button></div></div>`).join('')}</div><p class="mut pad" style="font-size:12px;margin-top:14px">Un seul code par commande.</p>`:`<div class="empty"><div class="ill">${ic('tag')}</div><h3>Pas d’offre en ce moment</h3><p>Revenez bientôt !</p></div>`)}
+/* Une livraison offerte par code promo (ex. LIVRAISON0) le dit clairement : sans le code, les frais normaux s'appliquent */
+function promoTitle(p){return p.type==='livraison'?'Livraison offerte avec le code '+p.c:p.n}
+function rOffres(){$('#rp-offres').innerHTML=(PROMOS.length?`<div class="offers">${PROMOS.map(p=>`<div class="offer"><div class="l">${promoLabel(p)}<small>${p.type==='livraison'?'livraison':'remise'}</small></div><div class="r"><b>${esc(promoTitle(p))}</b><p>${esc(p.d)}</p><code>${esc(p.c)}</code><button class="ap ${S.promo===p.c?'ok':''}" data-code="${esc(p.c)}" onclick="applyPromo(this.dataset.code);rOffres()">${S.promo===p.c?'Appliqué ✓':'Appliquer'}</button></div></div>`).join('')}</div><p class="mut pad" style="font-size:12px;margin-top:14px">Un seul code par commande.</p>`:`<div class="empty"><div class="ill">${ic('tag')}</div><h3>Pas d’offre en ce moment</h3><p>Revenez bientôt !</p></div>`)}
 function rGal(){$('#rp-galerie').innerHTML=`<div class="gal">${GAL.map((g,i)=>`<button onclick="openLb(${i})"><img src="${img(g)}" alt="" loading="lazy"></button>`).join('')}</div>`}
 let lbi=0;function openLb(i){lbi=i;$('#lb .x').innerHTML=ic('x');$$('#lb .nv .ibtn')[0].innerHTML=ic('back');$$('#lb .nv .ibtn')[1].innerHTML=ic('chev');lbSet();$('#lb').classList.add('on')}
 function lbSet(){const im=$('#lbImg');im.style.opacity=0;im.style.transform='scale(.94)';setTimeout(()=>{im.onload=()=>{im.style.opacity=1;im.style.transform='none'};im.src=img(GAL[lbi])},150);$('#lbN').textContent=(lbi+1)+' / '+GAL.length}
@@ -829,15 +831,32 @@ function bindOpt(g){const box=$(`#s-dish [data-g="${g.id}"]`);if(!box)return;
 function unitPrice(p,sel,ext){const gs=OPT[p.c]||[];let u=+p.px;gs.forEach(g=>{if(sel[g.id]!=null&&g.ch&&g.t!=='many')u+=g.ch[sel[g.id]][1]});const ge=gs.find(g=>g.t==='many');if(ge)ext.forEach(i=>u+=ge.ch[i][2]);return u}
 function dPrice(){const u=unitPrice(D.p,D.sel,D.ext);$('#dTot').textContent=fmt(u*D.qty);const x=$('#xN');if(x)x.textContent=D.ext.length}
 function dQty(d){const max=D.p.stock!=null?Math.max(1,D.p.stock):20;D.qty=Math.max(1,Math.min(max,D.qty+d));if(d>0&&D.qty===max&&D.p.stock!=null)toast('Plus que '+D.p.stock+' disponible(s)');const q=$('#dQ');q.textContent=D.qty;q.classList.remove('tick');void q.offsetWidth;q.classList.add('tick');dPrice()}
-function optLabel(p,sel,ext,pim){const gs=OPT[p.c]||[];const a=[];gs.forEach(g=>{if(g.ch&&sel[g.id]!=null&&g.t!=='many')a.push(g.ch[sel[g.id]][0]);if(g.t==='spice'&&pim!=null)a.push('Piment '+SPICE[pim].toLowerCase());if(g.t==='many')ext.forEach(i=>a.push('+ '+g.ch[i][1]))});return a.join(' · ')}
+/* Panier : chaque option est gardée par son identifiant stable ; le serveur recalcule le prix à partir de ces ids */
+function optIds(p,sel,ext){const gs=OPT[p.c]||[];const o={};let x=[];gs.forEach(g=>{if((g.t==='seg'||g.t==='grid')&&g.ch){const c=g.ch[sel[g.id]];if(c)o[g.id]=c[2]}if(g.t==='many'&&g.ch)x=ext.map(i=>g.ch[i]&&g.ch[i][3]).filter(Boolean)});return{o,x}}
+function lineOf(p,o,x,pim){const gs=OPT[p.c]||[];let u=+p.px,ok=true;const a=[];o=o||{};x=x||[];
+  gs.forEach(g=>{if(g.t==='seg'||g.t==='grid'){const c=g.ch.find(c=>c[2]===o[g.id]);if(!c){ok=false;return}u+=c[1];a.push(c[0])}
+    else if(g.t==='spice'){if(pim!=null&&SPICE[pim])a.push('Piment '+SPICE[pim].toLowerCase())}
+    else if(g.t==='many')x.forEach(id=>{const c=g.ch.find(c=>c[3]===id);if(!c){ok=false;return}u+=c[2];a.push('+ '+c[1])})});
+  if(x.length&&!gs.some(g=>g.t==='many'))ok=false;
+  Object.keys(o).forEach(k=>{if(!gs.some(g=>g.id===k&&(g.t==='seg'||g.t==='grid')))ok=false});
+  return{unit:u,label:a.join(' · '),ok}}
+/* Remet le panier aux options et aux prix actuels (anciens paniers convertis) ; prévient le client si un prix change */
+function repriceCart(){if(!S||!S.cart)return false;let changed=false,dropped=0;
+  S.cart=S.cart.filter(c=>{const p=byId(c.id);if(!p)return false;
+    if(!c.o){const v=optIds(p,c.sel||{},c.ext||[]);c.o=v.o;c.x=v.x;delete c.sel;delete c.ext;changed=true}
+    const L=lineOf(p,c.o,c.x,c.pim);if(!L.ok){dropped++;changed=true;return false}
+    if(L.unit!==c.unit){c.unit=L.unit;changed=true;c._px=1}return true});
+  if(changed){const px=dropped||S.cart.some(c=>c._px);S.cart.forEach(c=>delete c._px);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}/* save() n'existe pas encore au premier chargement */
+    if(px)setTimeout(()=>{toast(dropped?'Un article n’est plus proposé avec ces options : il a été retiré. Revérifiez votre panier avant de commander.':'Les prix de votre panier ont changé. Revérifiez-le avant de commander.');updCartUI();if(curTab==='cart')rCart()},400)}
+  return changed}
 function addToCart(p,sel,ext,pim,qty,note){
   if(!inStock(p)){toast(esc(p.n)+' est épuisé');return false}
   const inCart=S.cart.filter(c=>c.id===p.id).reduce((s,c)=>s+c.qty,0);
   if(p.stock!=null&&inCart+qty>p.stock){toast(`Plus que ${p.stock} ${esc(p.n)} disponible(s)`);return false}
   const gs=OPT[p.c]||[];const hasSp=gs.some(g=>g.t==='spice');
-  const key=p.id+'|'+JSON.stringify(sel)+'|'+ext.slice().sort().join(',')+'|'+(hasSp?pim:'')+'|'+note;
+  const {o,x}=optIds(p,sel,ext);const key=p.id+'|'+JSON.stringify(o)+'|'+x.slice().sort().join(',')+'|'+(hasSp?pim:'')+'|'+note;
   const ex=S.cart.find(c=>c.key===key);
-  if(ex)ex.qty+=qty;else S.cart.push({key,id:p.id,sel,ext:ext.slice(),pim:hasSp?pim:null,qty,note,unit:unitPrice(p,sel,ext)});
+  if(ex)ex.qty+=qty;else S.cart.push({key,id:p.id,o,x,pim:hasSp?pim:null,qty,note,unit:lineOf(p,o,x,hasSp?pim:null).unit});
   save();updCartUI();return true}
 function addDish(){const note=$('#dNote').value.trim();if(!addToCart(D.p,D.sel,D.ext,D.pim,D.qty,note))return;
   fly($('#dS img'));toast(`${D.qty} × ${esc(D.p.n)} ajouté`);setTimeout(()=>pop(),550)}
@@ -874,10 +893,10 @@ function setStep(s,back){step=s;$$('#stps button').forEach(b=>{const n=+b.datase
   $$('.step').forEach(x=>x.classList.remove('on','back'));const cur=$('#st'+s);({1:st1,2:st2,3:st3})[s]();cur.classList.add('on');if(back)cur.classList.add('back');$('#s-cart').scrollTo({top:0,behavior:'smooth'})}
 function st1(){const T=totals();const pct=Math.min(1,T.sub/CFG.livOfferte);
   $('#st1').innerHTML=`<div class="oid"><b>${ic('bag')} <span>${cartCount()} article${cartCount()>1?'s':''}<small>${MODES.find(m=>m[0]===S.mode)[1]} · ~25 min</small></span></b><button class="chip" onclick="go('menu')">${ic('plus','xs')} Ajouter</button></div>
-  <div class="box"><h4>Vos articles</h4>${S.cart.map((c,i)=>{const p=byId(c.id);return `<div class="li" id="li${i}"><div class="th"><img src="${img(p.img)}" alt=""></div><div class="tx"><b>${esc(p.n)}</b><small>${esc(optLabel(p,c.sel,c.ext,c.pim))||'Standard'}${c.note?' · “'+esc(c.note)+'”':''}</small><span class="pz" style="color:var(--p)">${fmt(c.unit*c.qty)}</span></div><div class="mq"><button onclick="cQty(${i},-1)">${ic(c.qty>1?'minus':'trash')}</button><b>${c.qty}</b><button onclick="cQty(${i},1)">${ic('plus')}</button></div></div>`}).join('')}</div>
+  <div class="box"><h4>Vos articles</h4>${S.cart.map((c,i)=>{const p=byId(c.id);return `<div class="li" id="li${i}"><div class="th"><img src="${img(p.img)}" alt=""></div><div class="tx"><b>${esc(p.n)}</b><small>${esc(lineOf(p,c.o,c.x,c.pim).label)||'Standard'}${c.note?' · “'+esc(c.note)+'”':''}</small><span class="pz" style="color:var(--p)">${fmt(c.unit*c.qty)}</span></div><div class="mq"><button onclick="cQty(${i},-1)">${ic(c.qty>1?'minus':'trash')}</button><b>${c.qty}</b><button onclick="cQty(${i},1)">${ic('plus')}</button></div></div>`}).join('')}</div>
   <div class="box"><h4>Résumé</h4><div class="sumw"><div class="lines"><div>Sous-total<b>${fmt(T.sub)}</b></div><div>Frais de service<b>${fmt(T.serv)}</b></div><div>Livraison<b>${S.mode!=='livraison'?'—':T.ship?fmt(T.ship):'Offerte'}</b></div>${T.disc?`<div class="disc">Remise ${esc(T.pr.c)}<b>-${fmt(T.disc)}</b></div>`:''}</div>
   <div class="ring"><svg viewBox="0 0 120 120"><circle class="bgc" cx="60" cy="60" r="50"/><circle class="fg" id="rg" cx="60" cy="60" r="50"/></svg><div class="c"><b id="rgT">0 F</b><small>Total</small></div></div></div>
-  ${S.mode==='livraison'?`<div class="freeship">${ic('moto','sm')} ${T.sub>=CFG.livOfferte?'<span>Bravo, la <b>livraison est offerte</b> !</span>':`<span>Plus que <b>${fmt(CFG.livOfferte-T.sub)}</b> pour la livraison offerte</span>`}</div>`:''}</div>
+  ${S.mode==='livraison'?`<div class="freeship">${ic('moto','sm')} ${T.sub>=CFG.livOfferte?'<span>Bravo, la <b>livraison est offerte</b> !</span>':T.prOk&&T.pr.type==='livraison'?`<span><b>Livraison offerte avec le code ${esc(T.pr.c)}</b></span>`:`<span>Plus que <b>${fmt(CFG.livOfferte-T.sub)}</b> pour la livraison offerte</span>`}</div>`:''}</div>
   <div class="box"><h4>Code promo</h4><div class="promo"><input id="pIn" placeholder="BIENVENUE" value="${esc(S.promo||'')}"><button class="btn" onclick="applyPromo($('#pIn').value)">Appliquer</button></div>
   ${S.promo?`<div class="pok">${ic('check','xs')} ${T.prOk?`Code <b>${esc(S.promo)}</b> appliqué`:`Code <b>${esc(S.promo)}</b> : minimum ${fmt(T.pr.min)}`}<button onclick="S.promo=null;save();st1();updCartUI()">Retirer</button></div>`:''}</div>
   <div class="box" style="display:flex;gap:12px;align-items:center"><span style="width:44px;height:44px;border-radius:14px;background:var(--pt);color:var(--p);display:grid;place-items:center;flex:none">${ic('gift','sm')}</span><div style="flex:1"><b style="font-size:14px">+${Math.round(T.tot/100)} points fidélité</b><div class="mut" style="font-size:12px">avec cette commande · vous avez ${S.pts} pts</div></div></div>
@@ -915,7 +934,7 @@ function payNow(){const pi=$('#fPay');if(pi&&pi.value.replace(/\D/g,'').length<8
   const pm=PAYS.find(p=>p[0]===payM);const pr=$('#proc');
   pr.innerHTML=`<div class="spin"></div><h3>${payM==='cash'?'Envoi de la commande…':'Paiement '+pm[1]+'…'}</h3><p>${payM==='cash'?'Le restaurant reçoit votre commande.':'Confirmez le paiement sur votre téléphone.'}</p>`;pr.classList.add('on');
   const T=totals();const cart=S.cart.slice();const t0=Date.now();
-  const items=cart.map(c=>{const p=byId(c.id);return{id:c.id,qty:c.qty,unit:c.unit,ol:optLabel(p,c.sel,c.ext,c.pim),note:c.note}});
+  const items=cart.map(c=>{const p=byId(c.id);return{id:c.id,qty:c.qty,unit:c.unit,opt:c.o||{},ext:c.x||[],pim:c.pim,note:c.note}});
   const payload={items,T:{tot:T.tot},promo:T.prOk?S.promo:'',mode:S.mode,addr:S.mode==='livraison'?S.addr:'',det,pay:pm[1],client:S.user.nom,tel:S.user.tel};
   if(payM!=='cash'&&CFG.enLigne){pr.innerHTML=`<div class="spin"></div><h3>Ouverture de ${pm[1]}…</h3><p>Confirmez le paiement de ${fmt(T.tot)}, puis revenez dans l’app.</p>`;
     return DATA.startPayment(payload).then(j=>{location.href=j.redirectUrl}).catch(e=>{pr.classList.remove('on');DATA.refresh(false).then(()=>{syncDB();updCartUI();if(curTab==='cart')rCart()}).catch(()=>{});toast(esc(e.message))})}
@@ -992,14 +1011,18 @@ function doSearch(){const q=sq.trim().toLowerCase();const box=$('#sRes');if(!box
 /* ================= Réservation ================= */
 let R={d:0,h:'20:00',n:2,z:'Terrasse'},lastResaTxt='';
 const fmtDate=iso=>new Date(iso+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+/* Date et heure « maintenant » au fuseau du restaurant (Abidjan par défaut), comme le serveur */
+function resaNow(){const f=tz=>new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+  let p;try{p=f(CFG.tz||'Africa/Abidjan')}catch(e){p=f('Africa/Abidjan')}const g=t=>p.find(x=>x.type===t).value;return{date:g('year')+'-'+g('month')+'-'+g('day'),hm:g('hour')+':'+g('minute')}}
+function resaIso(i){const d=new Date(resaNow().date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10)}
 function openResa(){R={d:0,h:'20:00',n:2,z:'Terrasse'};push('resa',rResa)}
-function rResa(){const el=$('#s-resa');const days=Array.from({length:10},(_,i)=>{const d=new Date();d.setDate(d.getDate()+i);return d});
+function rResa(){const el=$('#s-resa');const days=Array.from({length:10},(_,i)=>new Date(resaIso(i)+'T12:00:00'));const now=resaNow();
   const J=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];const H=['12:00','12:30','13:00','13:30','19:00','19:30','20:00','20:30','21:00','21:30','22:00','22:30'];
-  const full=h=>((R.d*7+H.indexOf(h)*3)%5===0);if(full(R.h))R.h=H.find(h=>!full(h));
+  const past=h=>R.d===0&&h<=now.hm;const full=h=>((R.d*7+H.indexOf(h)*3)%5===0);if(!R.h||full(R.h)||past(R.h))R.h=H.find(h=>!full(h)&&!past(h))||'';
   const mine=DB.resas.filter(r=>(S.myResas||[]).includes(r.id));
   el.innerHTML=`<div class="phead"><button class="ibtn" onclick="pop()">${ic('back')}</button><h2>Réserver une table</h2><span style="width:42px"></span></div>
   <div class="lbl">Date</div><div class="hs days" id="days">${days.map((d,i)=>`<button class="day ${R.d===i?'on':''}" onclick="R.d=${i};rResaKeep()">${i?J[d.getDay()]:'Auj.'}<b>${d.getDate()}</b>${d.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')}</button>`).join('')}</div>
-  <div class="lbl">Heure</div><div class="slots">${H.map(h=>`<button class="${R.h===h?'on':''}" ${full(h)?'disabled':''} onclick="R.h='${h}';rResaKeep()">${h}</button>`).join('')}</div>
+  <div class="lbl">Heure</div><div class="slots">${H.map(h=>`<button class="${R.h===h?'on':''}" ${full(h)||past(h)?'disabled':''} onclick="R.h='${h}';rResaKeep()">${h}</button>`).join('')}</div>${R.h?'':'<p class="mut" style="font-size:13px;margin-top:8px">Plus aucun créneau aujourd’hui : choisissez un autre jour.</p>'}
   <div class="lbl">Personnes</div><div class="ppl"><span class="row gap12">${ic('users')}<b style="font-size:15px">${R.n} personne${R.n>1?'s':''}</b></span><div class="qty"><button onclick="R.n=Math.max(1,R.n-1);rResaKeep()">${ic('minus','sm')}</button><b>${R.n}</b><button onclick="R.n=Math.min(20,R.n+1);rResaKeep()">${ic('plus','sm')}</button></div></div>
   <div class="lbl">Espace</div><div class="zones">${[['Terrasse',DB.gallery[0]||CFG.cover],['Salle',DB.gallery[1]||CFG.cover],['Salon privé',DB.gallery[2]||CFG.cover]].map(([z,im])=>`<button class="${R.z===z?'on':''}" onclick="R.z='${z}';rResaKeep()"><img src="${img(im)}" alt="">${z}</button>`).join('')}</div>
   <div class="pad"><label class="fl"><span>Nom</span><input id="rNm" value="${esc(S.user.nom)}"></label><label class="fl"><span>Téléphone</span><input id="rTl" value="${esc(S.user.tel)}"></label><label class="fl"><span>Occasion / demande (facultatif)</span><input id="rMs" placeholder="Anniversaire, chaise bébé…"></label></div>
@@ -1008,7 +1031,8 @@ function rResa(){const el=$('#s-resa');const days=Array.from({length:10},(_,i)=>
 function rResaKeep(){const el=$('#s-resa'),y=el.scrollTop,dx=($('#days')||{}).scrollLeft||0;const nm=$('#rNm').value,tl=$('#rTl').value,ms=$('#rMs').value;rResa();el.scrollTop=y;$('#days').scrollLeft=dx;$('#rNm').value=nm;$('#rTl').value=tl;$('#rMs').value=ms}
 function cancelResa(id){mutate(d=>{const r=d.resas.find(x=>x.id===id);if(r)r.st='annulée'});syncDB();S.seen['r'+id]='annulée';save();rResaKeep();toast('Réservation annulée')}
 function confirmResa(){const nm=$('#rNm'),tl=$('#rTl');let ok=true;[nm,tl].forEach(e=>{if(!e.value.trim()){e.classList.remove('err');void e.offsetWidth;e.classList.add('err');ok=false}});if(!ok)return toast('Nom et téléphone requis');
-  const d=new Date();d.setDate(d.getDate()+R.d);const iso=new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+  const iso=resaIso(R.d),now=resaNow();if(!R.h)return toast('Plus aucun créneau aujourd’hui : choisissez un autre jour');
+  if(iso<now.date||(iso===now.date&&R.h<=now.hm)){rResaKeep();return toast('Ce créneau est déjà passé. Choisissez une heure plus tard ou un autre jour')}
   const r={id:'R'+uid(),date:iso,h:R.h,n:R.n,z:R.z,ms:$('#rMs').value.trim(),nom:nm.value.trim(),tel:tl.value.trim(),st:'attente',at:Date.now()};
   mutate(db=>db.resas.unshift(r));syncDB();S.myResas=[r.id,...(S.myResas||[])];S.seen['r'+r.id]='attente';S.notifs.unshift({t:'Demande de réservation envoyée',d:`${fmtDate(iso)} à ${R.h} · ${R.n} pers.`,a:Date.now()});save();confetti();
   lastResaTxt=`Bonjour ${CFG.nom} 👋\nJe souhaite réserver une table :\n📅 ${fmtDate(iso)} à ${r.h}\n👥 ${r.n} personne(s) · ${r.z}\nNom : ${r.nom} · ${r.tel}${r.ms?'\nDemande : '+r.ms:''}`;

@@ -92,8 +92,21 @@ function setSetting(string $k, string $v): void {
 }
 function studioInfo(): array {
   $s = ['agence' => setting('agence') ?? 'RORO DEV', 'support' => setting('support') ?? '', 'abo' => jekoSubReady()];
-  if (!empty($_SESSION['studio'])) $s['jekoSubStore'] = setting('jeko_sub_store') ?? '';
+  if (!empty($_SESSION['studio'])) { $s['jekoSubStore'] = setting('jeko_sub_store') ?? ''; $s['jeko'] = jekoStatus(); }
   return $s;
+}
+/* État Jèko pour le studio : seulement des oui/non et des dates, jamais la valeur d'une clé ou du secret */
+function jekoStatus(): array {
+  $c = config();
+  $api = rtrim((string)($c['jeko_api_url'] ?? ''), '/');
+  $out = ['cles' => !empty($c['jeko_api_key']) && !empty($c['jeko_api_key_id']), 'magasin' => (setting('jeko_sub_store') ?? '') !== '',
+          'webhook' => !empty($c['jeko_webhook_secret']), 'simule' => $api !== '' && $api !== 'https://api.jeko.africa', 'encaisse' => 0, 'dernier' => null];
+  try {
+    ensurePayments();
+    $q = db()->query("SELECT COUNT(*) n, MAX(created_ms) d FROM payments WHERE reference LIKE 'ABO-%' AND status='success'")->fetch();
+    $out['encaisse'] = (int)$q['n']; $out['dernier'] = $q['d'] ? (int)$q['d'] : null;
+  } catch (Throwable $e) {}
+  return $out;
 }
 function bump(int $rid): void { db()->prepare('UPDATE restaurants SET rev=rev+1 WHERE id=?')->execute([$rid]); }
 function bumpStudio(): void { setSetting('studio_rev', (string)(((int)(setting('studio_rev') ?? 0)) + 1)); }
@@ -218,6 +231,20 @@ function putOrder(int $rid, array $o, ?string $token = null): void {
     ->execute([$rid, str($o['id'] ?? '', 40), $token, (int)($o['st'] ?? 0), str($o['mode'] ?? '', 20), (int)($T['tot'] ?? 0),
       str($o['client'] ?? '', 80), str($o['tel'] ?? '', 40), str($o['pay'] ?? '', 40), (int)($o['at'] ?? nowMs()), je($o)]);
 }
+/* Réservation : date et heure valides et à venir, selon le fuseau du restaurant (Africa/Abidjan par défaut) */
+function resaTz(array $cfg): DateTimeZone {
+  $tz = (string)($cfg['tz'] ?? '');
+  return new DateTimeZone(in_array($tz, timezone_identifiers_list(), true) ? $tz : 'Africa/Abidjan');
+}
+function checkResaWhen(array $cfg, $date, $h, ?DateTimeImmutable $now = null): void {
+  $date = (string)$date; $h = (string)$h;
+  if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) fail('Date de réservation invalide. Choisissez une date dans le calendrier.');
+  if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $h)) fail('Heure de réservation invalide. Choisissez un créneau.');
+  $tz = resaTz($cfg);
+  $now = ($now ?? new DateTimeImmutable('now'))->setTimezone($tz);
+  if ($date < $now->format('Y-m-d')) fail('Cette date est déjà passée. Choisissez un jour à venir.');
+  if ($date === $now->format('Y-m-d') && $h <= $now->format('H:i')) fail('Ce créneau est déjà passé (il est ' . $now->format('H:i') . '). Choisissez une heure plus tard ou un autre jour.');
+}
 function putResa(int $rid, array $x, ?string $token = null): void {
   db()->prepare('INSERT INTO reservations (restaurant_id,code,token,st,day,at_ms,data) VALUES (?,?,?,?,?,?,?)')
     ->execute([$rid, str($x['id'] ?? '', 40), $token, str($x['st'] ?? 'attente', 20), str($x['date'] ?? '', 10), (int)($x['at'] ?? nowMs()), je($x)]);
@@ -261,6 +288,71 @@ function jekoSubReady(): bool {
 }
 
 /* Vérifie la commande et recalcule tout côté serveur. Ne modifie rien. */
+/* ---------- Options des plats (suppléments, tailles…) ---------- */
+const SPICE_LABELS = ['Doux', 'Moyen', 'Épicé'];
+const OLD_CART_MSG = 'L’application a été mise à jour. Actualisez la page, puis revérifiez votre panier avant de commander.';
+function optCatalog(): array {
+  static $c = null;
+  return $c ??= require __DIR__ . '/options.php';
+}
+/* Format attendu par l'app client : choix [libellé, prix, id] ; suppléments [emoji, libellé, prix, id] */
+function optCatalogClient(): array {
+  $out = [];
+  foreach (optCatalog() as $cat => $groups) {
+    $out[$cat] = array_map(function ($g) {
+      $x = ['id' => $g['id'], 'n' => $g['n'], 't' => $g['t']];
+      if ($g['t'] === 'seg' || $g['t'] === 'grid') { $x['req'] = 1; $x['ch'] = array_map(fn($c) => [$c['l'], (int)$c['px'], $c['id']], $g['ch']); }
+      if ($g['t'] === 'many') $x['ch'] = array_map(fn($c) => [$c['e'] ?? '', $c['l'], (int)$c['px'], $c['id']], $g['ch']);
+      return $x;
+    }, $groups);
+  }
+  return $out;
+}
+/* Prix unitaire et libellé d'une ligne de panier, recalculés UNIQUEMENT à partir du prix du plat
+   et des identifiants d'options du catalogue. Les prix et libellés envoyés par le navigateur sont ignorés. */
+function priceLine(array $p, array $c): array {
+  if (!array_key_exists('opt', $c) || !is_array($c['opt'])) fail(OLD_CART_MSG, 409);
+  $groups = optCatalog()[(string)($p['c'] ?? '')] ?? [];
+  $name = (string)($p['n'] ?? 'Un plat');
+  $sel = $c['opt'];
+  $ext = $c['ext'] ?? [];
+  if (!is_array($ext) || count($ext) > 20) fail('Suppléments invalides pour « ' . $name . ' ». Revérifiez votre panier.', 409);
+  $ext = array_map('strval', array_values($ext));
+  if (count($ext) !== count(array_unique($ext))) fail('Un supplément est en double pour « ' . $name . ' ». Revérifiez votre panier.', 409);
+  $single = []; $many = null; $spice = false;
+  foreach ($groups as $g) {
+    if ($g['t'] === 'seg' || $g['t'] === 'grid') $single[$g['id']] = $g;
+    elseif ($g['t'] === 'many') $many = $g;
+    elseif ($g['t'] === 'spice') $spice = true;
+  }
+  foreach ($sel as $gid => $_) if (!isset($single[(string)$gid])) fail('Option inconnue pour « ' . $name . ' ». ' . OLD_CART_MSG, 409);
+  $unit = (int)($p['px'] ?? 0); $lab = [];
+  foreach ($groups as $g) {
+    if (isset($single[$g['id']])) {
+      $cid = (string)($sel[$g['id']] ?? '');
+      $ch = null;
+      foreach ($g['ch'] as $x) if ($x['id'] === $cid) { $ch = $x; break; }
+      if (!$ch) fail('Choix « ' . $g['n'] . ' » manquant ou retiré pour « ' . $name . ' ». ' . OLD_CART_MSG, 409);
+      $unit += (int)$ch['px']; $lab[] = $ch['l'];
+    } elseif ($g['t'] === 'spice') {
+      $pim = $c['pim'] ?? null;
+      if ($pim !== null) {
+        if (!is_int($pim) || $pim < 0 || $pim >= count(SPICE_LABELS)) fail('Niveau de piment invalide. Revérifiez votre panier.', 409);
+        $lab[] = 'Piment ' . mb_strtolower(SPICE_LABELS[$pim]);
+      }
+    } elseif ($g['t'] === 'many') {
+      foreach ($ext as $eid) {
+        $ch = null;
+        foreach ($g['ch'] as $x) if ($x['id'] === $eid) { $ch = $x; break; }
+        if (!$ch) fail('Un supplément de « ' . $name . ' » n’est plus proposé. ' . OLD_CART_MSG, 409);
+        $unit += (int)$ch['px']; $lab[] = '+ ' . $ch['l'];
+      }
+    }
+  }
+  if ($ext && !$many) fail('« ' . $name . ' » ne propose pas de suppléments. Revérifiez votre panier.', 409);
+  return ['unit' => $unit, 'ol' => implode(' · ', $lab), 'opt' => (object)array_map('strval', $sel), 'ext' => $ext, 'pim' => $spice && isset($c['pim']) ? (int)$c['pim'] : null];
+}
+
 function buildOrder(array $r, array $o): array {
   $cfg = jd($r['cfg']); $menu = jd($r['menu']);
   if (($cfg['actif'] ?? true) === false) fail('Service momentanément indisponible', 403);
@@ -283,12 +375,14 @@ function buildOrder(array $r, array $o): array {
     if (!isset($idx[$pid])) fail('Un plat n’est plus au menu. Vérifiez votre panier.', 409);
     $p = $prods[$idx[$pid]];
     $qty = max(1, min(50, (int)($c['qty'] ?? 1)));
-    $unit = (int)($c['unit'] ?? 0);
-    if ($unit < (int)$p['px'] || $unit > (int)$p['px'] + 100000) fail('Les prix ont changé. Vérifiez votre panier.', 409);
     if (($p['dispo'] ?? true) === false) fail(($p['n'] ?? 'Un plat') . ' : indisponible', 409);
+    $line = priceLine($p, is_array($c) ? $c : []);
+    $unit = $line['unit'];   // prix du serveur : plat + options du catalogue
+    if ((int)($c['unit'] ?? -1) !== $unit) fail('Le prix de « ' . ($p['n'] ?? 'un plat') . ' » a changé : ' . number_format($unit, 0, ',', ' ') . ' F l’unité. Revérifiez votre panier avant de commander.', 409);
     $need[$pid] = ($need[$pid] ?? 0) + $qty;
     $im = (string)($p['img'] ?? '');
-    $items[] = ['id' => $pid, 'n' => (string)$p['n'], 'img' => strncmp($im, 'data:', 5) === 0 ? '' : $im, 'qty' => $qty, 'unit' => $unit, 'ol' => str($c['ol'] ?? '', 200), 'note' => str($c['note'] ?? '', 200)];
+    $items[] = ['id' => $pid, 'n' => (string)$p['n'], 'img' => strncmp($im, 'data:', 5) === 0 ? '' : $im, 'qty' => $qty, 'unit' => $unit, 'ol' => $line['ol'],
+      'opt' => $line['opt'], 'ext' => $line['ext'], 'pim' => $line['pim'], 'note' => str($c['note'] ?? '', 200)];
   }
   foreach ($need as $pid => $q) {
     $p = $prods[$idx[$pid]];
@@ -620,7 +714,8 @@ function applyOps(array $r0, string $role, array $ops): array {
           $clean = ['id' => $id ?: 'R' . bin2hex(random_bytes(4)), 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($x['date'] ?? '')) ? $x['date'] : '', 'h' => str($x['h'] ?? '', 5),
                     'n' => max(1, min(60, (int)($x['n'] ?? 2))), 'z' => str($x['z'] ?? '', 30), 'nom' => str($x['nom'] ?? '', 60), 'tel' => str($x['tel'] ?? '', 30), 'ms' => str($x['ms'] ?? '', 200),
                     'st' => $isStaff && in_array($x['st'] ?? '', RESA_ST, true) ? $x['st'] : 'attente', 'at' => nowMs()];
-          if ($clean['nom'] === '' || $clean['tel'] === '' || $clean['date'] === '') fail('Réservation incomplète');
+          if ($clean['nom'] === '' || $clean['tel'] === '') fail('Réservation incomplète : nom et téléphone requis');
+          checkResaWhen($cfg, $x['date'] ?? '', $x['h'] ?? '');
           if (!$isStaff) { throttle('resa', 10, 3600, 'Trop de réservations. Réessayez plus tard.'); hit('resa'); }
           $token = $isStaff ? null : bin2hex(random_bytes(16));
           putResa($rid, $clean, $token);
@@ -637,6 +732,11 @@ function applyOps(array $r0, string $role, array $ops): array {
           if (!empty($op['del'])) { $pdo->prepare('DELETE FROM reservations WHERE id=?')->execute([$row['id']]); }
           elseif (is_array($op['set'] ?? null)) {
             $d = jd($row['data']);
+            // Déplacer une réservation : le nouveau créneau doit être à venir. Changer seulement le statut reste
+            // possible pour une réservation passée (le gérant peut toujours la traiter).
+            $nd = array_key_exists('date', $op['set']) ? $op['set']['date'] : ($d['date'] ?? '');
+            $nh = array_key_exists('h', $op['set']) ? $op['set']['h'] : ($d['h'] ?? '');
+            if ((string)$nd !== (string)($d['date'] ?? '') || (string)$nh !== (string)($d['h'] ?? '')) checkResaWhen($cfg, $nd, $nh);
             foreach ($op['set'] as $f => $v) if ($f !== 'id' && $f !== 'at') $d[$f] = $v;
             if (!in_array($d['st'] ?? '', RESA_ST, true)) $d['st'] = 'attente';
             $pdo->prepare('UPDATE reservations SET st=?, day=?, data=? WHERE id=?')->execute([$d['st'], str($d['date'] ?? '', 10), je($d), $row['id']]);
