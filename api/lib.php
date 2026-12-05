@@ -4,7 +4,7 @@ declare(strict_types=1);
 const DEMO_SLUG = 'maison-braise';
 const AUTO_DELAYS = [0, 3500, 9000, 17000, 27000];
 const ADMIN_CFG = ['accepte', 'open', 'close', 'modes', 'pays', 'wa', 'fraisLiv', 'livOfferte', 'fraisServ', 'zones'];
-const HIDDEN_FROM_CLIENT = ['pin', 'gerant', 'telGerant', 'tarif', 'echeance', 'plan', 'created', 'jekoStore'];
+const HIDDEN_FROM_CLIENT = ['pin', 'gerant', 'telGerant', 'tarif', 'echeance', 'plan', 'created', 'jekoStore', 'abos'];
 const PAY_LABELS = ['wave' => 'Wave', 'om' => 'Orange Money', 'mtn' => 'MTN MoMo', 'moov' => 'Moov Money', 'cash' => 'Espèces'];
 const RESA_ST = ['attente', 'confirmée', 'refusée', 'annulée'];
 
@@ -90,7 +90,11 @@ function setting(string $k): ?string {
 function setSetting(string $k, string $v): void {
   db()->prepare('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)')->execute([$k, $v]);
 }
-function studioInfo(): array { return ['agence' => setting('agence') ?? 'RORO DEV', 'support' => setting('support') ?? '']; }
+function studioInfo(): array {
+  $s = ['agence' => setting('agence') ?? 'RORO DEV', 'support' => setting('support') ?? '', 'abo' => jekoSubReady()];
+  if (!empty($_SESSION['studio'])) $s['jekoSubStore'] = setting('jeko_sub_store') ?? '';
+  return $s;
+}
 function bump(int $rid): void { db()->prepare('UPDATE restaurants SET rev=rev+1 WHERE id=?')->execute([$rid]); }
 function bumpStudio(): void { setSetting('studio_rev', (string)(((int)(setting('studio_rev') ?? 0)) + 1)); }
 function studioSig(): string {
@@ -246,8 +250,14 @@ const JEKO_METHODS = ['wave' => 'wave', 'om' => 'orange', 'mtn' => 'mtn', 'moov'
 
 /* Paiement en ligne possible pour ce restaurant ? (clés Jèko dans roro-config.php + magasin Jèko choisi par le studio) */
 function jekoReady(array $cfg): bool {
+  /* En pause : le compte Jèko de roro-config.php est celui de RORO DEV (abonnements).
+     Les paiements des clients iront plus tard sur le compte Jèko de chaque restaurant. */
+  return false;
+}
+/* Abonnements : les restaurants paient RORO DEV sur son magasin Jèko */
+function jekoSubReady(): bool {
   $c = config();
-  return !empty($c['jeko_api_key']) && !empty($c['jeko_api_key_id']) && !empty($cfg['jekoStore']);
+  return !empty($c['jeko_api_key']) && !empty($c['jeko_api_key_id']) && (setting('jeko_sub_store') ?? '') !== '';
 }
 
 /* Vérifie la commande et recalcule tout côté serveur. Ne modifie rien. */
@@ -457,6 +467,25 @@ function payCheck(array $p, bool $force = false): array {
         $q->execute([$p['restaurant_id']]);
         $r = $q->fetch();
         $d = jd($p2['draft']);
+        if (($d['kind'] ?? '') === 'sub') {   // abonnement payé : l'échéance avance d'un mois
+          $cfg = jd($r['cfg']);
+          $base = max(date('Y-m-d'), preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($cfg['echeance'] ?? '')) ? $cfg['echeance'] : date('Y-m-d'));
+          $dt = new DateTime($base);
+          $day = (int)$dt->format('d');
+          $dt->modify('first day of next month');
+          $dt->setDate((int)$dt->format('Y'), (int)$dt->format('m'), min($day, (int)$dt->format('t')));
+          $cfg['echeance'] = $dt->format('Y-m-d');
+          $hist = is_array($cfg['abos'] ?? null) ? $cfg['abos'] : [];
+          array_unshift($hist, ['at' => nowMs(), 'montant' => (int)$p2['amount'], 'via' => PAY_LABELS[$p2['method']] ?? $p2['method'], 'ref' => $p2['reference'], 'jusqua' => $cfg['echeance']]);
+          $cfg['abos'] = array_slice($hist, 0, 24);
+          $pdo->prepare('UPDATE restaurants SET cfg=?, rev=rev+1 WHERE id=?')->execute([je((object)$cfg), $r['id']]);
+          $pdo->prepare("UPDATE payments SET status='success', order_code=? WHERE id=?")->execute([$cfg['echeance'], $p2['id']]);
+          $pdo->commit();
+          bumpStudio();
+          $q = db()->prepare('SELECT * FROM payments WHERE id=?');
+          $q->execute([$p['id']]);
+          return $q->fetch();
+        }
         $order = $d['order']; $order['paid'] = ['ref' => $p2['reference'], 'via' => 'Jèko', 'tx' => str($j['transaction']['id'] ?? '', 60)];
         $o = commitOrder($r, $order, $d['need'] ?? [], $p2['token'], true);
         $pdo->prepare("UPDATE payments SET status='success', order_code=? WHERE id=?")->execute([$o['id'], $p2['id']]);
@@ -469,6 +498,38 @@ function payCheck(array $p, bool $force = false): array {
   return $q->fetch();
 }
 
+function subStart(array $in): array {
+  ensurePayments();
+  $r = resto($in['r'] ?? '');
+  if (!$r) fail('Restaurant introuvable', 404);
+  if (roleFor($r['slug']) === 'client') fail('Reconnectez-vous à votre espace', 401);
+  if (!jekoSubReady()) fail('Le paiement de l’abonnement n’est pas encore activé. Contactez RORO DEV.', 409);
+  $cfg = jd($r['cfg']);
+  $amount = (int)($cfg['tarif'] ?? 0);
+  if ($amount < 100) fail('Aucun montant d’abonnement n’est défini. Contactez RORO DEV.', 409);
+  $payKey = (string)($in['method'] ?? '');
+  if (!isset(JEKO_METHODS[$payKey])) fail('Choisissez Wave, Orange Money, MTN ou Moov');
+  $ref = 'ABO-' . strtoupper(substr(preg_replace('/[^a-z0-9]/', '', $r['slug']), 0, 10)) . '-' . strtoupper(bin2hex(random_bytes(5)));
+  $token = bin2hex(random_bytes(16));
+  db()->prepare('INSERT INTO payments (restaurant_id,reference,token,method,amount,draft,created_ms) VALUES (?,?,?,?,?,?,?)')
+    ->execute([$r['id'], $ref, $token, $payKey, $amount, je(['kind' => 'sub', 'plan' => (string)($cfg['plan'] ?? ''), 'months' => 1]), nowMs()]);
+  $back = siteUrl() . '/admin.html?r=' . rawurlencode($r['slug']);
+  $res = jeko('POST', '/partner_api/payment_requests', [
+    'storeId' => (string)setting('jeko_sub_store'), 'amountCents' => $amount * 100, 'currency' => 'XOF', 'reference' => $ref,
+    'paymentDetails' => ['type' => 'redirect', 'data' => ['paymentMethod' => JEKO_METHODS[$payKey], 'successUrl' => $back . '&subpaid=' . $ref, 'errorUrl' => $back . '&suberr=' . $ref]],
+  ]);
+  if (empty($res['id']) || empty($res['redirectUrl'])) fail('Le paiement n’a pas pu démarrer. Réessayez.', 502);
+  db()->prepare('UPDATE payments SET jeko_id=? WHERE reference=?')->execute([(string)$res['id'], $ref]);
+  return ['ok' => true, 'reference' => $ref, 'token' => $token, 'redirectUrl' => (string)$res['redirectUrl'], 'amount' => $amount];
+}
+/* Derniers paiements d'abonnement, pour le studio */
+function subList(): array {
+  ensurePayments();
+  $q = db()->query("SELECT p.reference,p.method,p.amount,p.status,p.error,p.order_code,p.created_ms,r.slug,r.cfg FROM payments p JOIN restaurants r ON r.id=p.restaurant_id WHERE p.reference LIKE 'ABO-%' AND p.status<>'pending' ORDER BY p.id DESC LIMIT 40");
+  return array_map(fn($x) => ['ref' => $x['reference'], 'slug' => $x['slug'], 'nom' => (string)(jd($x['cfg'])['nom'] ?? $x['slug']), 'via' => PAY_LABELS[$x['method']] ?? $x['method'],
+    'montant' => (int)$x['amount'], 'status' => $x['status'], 'error' => $x['error'], 'jusqua' => $x['status'] === 'success' ? $x['order_code'] : null, 'at' => (int)$x['created_ms']], $q->fetchAll());
+}
+
 function payStatus(array $in): array {
   ensurePayments();
   $q = db()->prepare('SELECT * FROM payments WHERE reference=?');
@@ -477,7 +538,7 @@ function payStatus(array $in): array {
   if (!$p || !hash_equals($p['token'], (string)($in['token'] ?? ''))) fail('Paiement introuvable', 404);
   $p = payCheck($p);
   $out = ['ok' => true, 'status' => $p['status'], 'error' => $p['error'], 'amount' => (int)$p['amount']];
-  if ($p['status'] === 'success') $out['order'] = $p['order_code'];
+  if ($p['status'] === 'success') { $out['order'] = $p['order_code']; $out['echeance'] = $p['order_code']; }
   if ($p['status'] === 'pending' && nowMs() - (int)$p['created_ms'] > 31 * 60000) $out['status'] = 'error';   // Jèko expire au bout de 30 min
   return $out;
 }

@@ -50,31 +50,31 @@ L'installation crée les tables et, si vous laissez la case cochée, la démo **
 Si ce n'est pas déjà fait : hPanel → **Avancé** → **GIT** → dépôt `https://github.com/ELNINO1er/Festion-Resto.git`, branche `main`, dossier vide (= `public_html`).
 Cliquez sur **Déploiement automatique** : Hostinger donne une adresse de webhook. Collez-la dans GitHub → dépôt → **Settings** → **Webhooks** → **Add webhook**.
 
-## Paiement en ligne Jèko (Wave, Orange Money, MTN, Moov)
+## Abonnements payés en ligne avec Jèko (Wave, Orange Money, MTN, Moov)
 
-Les paiements passent par **Jèko** (https://business.jeko.africa). Chaque restaurant correspond à un **magasin Jèko**.
+Chaque restaurant paie son abonnement mensuel à RORO DEV depuis son espace. Le paiement arrive sur le magasin Jèko **Resto Roro** de RORO DEV.
 
 1. **Clé API** : Dashboard Jèko → **Paramètres** → **API & Webhooks** → **Créer une clé API**. Notez la clé et son **ID**.
-2. **Webhook** : même page → **Webhook business (global)** → URL `https://votre-domaine/api/jeko-webhook.php` → **Créer le webhook**. Le **secret webhook** ne s'affiche qu'une fois : notez-le aussitôt.
-3. **roro-config.php** : ajoutez ces trois lignes avant `];` :
+2. **Webhook** : même page → **Webhook business (global)** → URL `https://mhtechconsultingroro.net/api/jeko-webhook.php` → **Créer le webhook**. Le **secret webhook** ne s'affiche qu'une fois : notez-le aussitôt.
+3. **roro-config.php** (hors de `public_html`, jamais sur GitHub) : ajoutez ces trois lignes avant `];` :
    ```php
      'jeko_api_key' => 'la-cle-api',
      'jeko_api_key_id' => 'l-id-de-la-cle',
      'jeko_webhook_secret' => 'le-secret-webhook',
    ```
-4. **Studio RORO DEV** : modifiez le restaurant et collez l'**ID du magasin Jèko** (Mes magasins → « Copier l'ID du magasin »).
-
-Le restaurant peut alors être payé par Wave, Orange Money, MTN et Moov. Sans ID de magasin, l'app ne propose que les espèces.
+4. **Studio RORO DEV** → **Réglages du studio** → **ID du magasin Jèko pour les abonnements** : collez l'ID de « Resto Roro » (Mes magasins → « Copier l'ID du magasin »), puis **Enregistrer**. La mention « Paiement des abonnements actif » s'affiche.
 
 **Comment ça marche**
-- Le client choisit Wave ou Orange Money et paie sur la page sécurisée de Jèko, puis revient dans l'app.
-- La commande n'est créée qu'une fois le paiement **confirmé par Jèko**, après que le serveur lui a redemandé le statut. Le restaurant ne voit donc que des commandes payées.
-- Le montant est toujours calculé par le serveur.
+- Le montant est le **tarif mensuel** du restaurant, fixé dans le studio. Le gérant ne peut pas le changer.
+- Le gérant clique sur **Payer mon abonnement**, soit dans **Réglages**, soit dans le bandeau du tableau de bord qui s'affiche 7 jours avant l'échéance ou après. Il choisit Wave, Orange Money, MTN ou Moov et paie sur la page sécurisée de Jèko.
+- Une fois le paiement **confirmé par Jèko**, l'échéance avance d'un mois, en gardant le même jour. Le serveur redemande toujours le statut à Jèko. Un paiement n'est jamais compté deux fois.
+- Le studio liste les paiements reçus et échoués dans **Réglages du studio** → **Abonnements payés en ligne**.
 
 **Points de vigilance**
-- **Pas d'environnement de test chez Jèko** : faites un premier essai avec un petit montant réel.
-- **Accès API** : le compte Jèko doit avoir l'accès API activé (niveau de vérification « Création du compte » terminé). Sinon, le paiement ne démarre pas.
+- **Pas d'environnement de test chez Jèko** : faites un premier essai réel avec un restaurant dont le tarif est petit (100 F minimum).
+- **Accès API** : le compte Jèko doit avoir l'accès API activé. Sinon, le paiement ne démarre pas.
 - **Frais** : 1,5 % par paiement réussi (tarif Jèko).
+- **Paiements des clients des restaurants** : pas encore en ligne. Les clients paient en espèces ou directement au restaurant. Ils passeront plus tard par le compte Jèko de chaque restaurant.
 
 ## Ensuite, au quotidien
 

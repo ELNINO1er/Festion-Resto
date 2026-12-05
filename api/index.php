@@ -33,7 +33,7 @@ try {
     $all = [];
     foreach (db()->query('SELECT * FROM restaurants ORDER BY id')->fetchAll() as $r) autoAdvance($r);
     foreach (db()->query('SELECT * FROM restaurants ORDER BY id') as $r) $all[$r['slug']] = docFor($r, 'studio', [], 60);
-    out(['ok' => true, 'me' => me(), 'studio' => studioInfo(), 'restos' => $all, 'rev' => studioSig()]);
+    out(['ok' => true, 'me' => me(), 'studio' => studioInfo(), 'restos' => $all, 'subs' => subList(), 'rev' => studioSig()]);
   }
 
   /* ---------- Connexion ---------- */
@@ -103,6 +103,11 @@ try {
     throttle('order', 30, 3600, 'Trop de commandes depuis ce téléphone. Réessayez plus tard.');
     out(payStart($in));
   }
+  case 'sub_start': {
+    throttle('sub', 20, 3600, 'Trop d’essais. Réessayez plus tard.');
+    hit('sub');
+    out(subStart($in));
+  }
   case 'pay_status': {
     throttle('paystatus', 600, 3600, 'Trop de vérifications. Réessayez plus tard.');
     out(payStatus($in));
@@ -128,6 +133,11 @@ try {
     needStudio();
     if (isset($in['agence'])) setSetting('agence', mb_substr(trim((string)$in['agence']), 0, 60) ?: 'RORO DEV');
     if (isset($in['support'])) setSetting('support', mb_substr(trim((string)$in['support']), 0, 30));
+    if (isset($in['jekoSubStore'])) {
+      $st = strtolower(trim((string)$in['jekoSubStore']));
+      if ($st !== '' && !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $st)) fail('ID du magasin Jèko invalide');
+      setSetting('jeko_sub_store', $st);
+    }
     if (!empty($in['password'])) {
       if (mb_strlen((string)$in['password']) < 8) fail('Le mot de passe doit faire au moins 8 caractères');
       setSetting('studio_pass', password_hash((string)$in['password'], PASSWORD_DEFAULT));

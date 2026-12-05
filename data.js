@@ -171,9 +171,9 @@ function mutate(fn,key=DB_KEY){const d=loadDB(key);const r=fn(d);saveDB(d,key);r
 function resetDB(key=DB_KEY){const d=defaultDB();CACHE[key]=clone(d);enqueue({t:'reset',key,doc:d});return loadDB(key)}
 function deleteResto(slug){delete CACHE[keyOf(slug)];enqueue({t:'delete',key:keyOf(slug)})}
 /* Studio RORO DEV */
-function loadStudio(){return{v:1,pin:'',agence:SERVER.studio.agence||'RORO DEV',support:SERVER.studio.support||'',slugs:Object.keys(CACHE).map(slugOfKey)}}
-function saveStudio(s){const b={};if(s.agence!==SERVER.studio.agence)b.agence=s.agence;if(s.support!==SERVER.studio.support)b.support=s.support;if(s.password)b.password=s.password;
-  if(!Object.keys(b).length)return;Object.assign(SERVER.studio,{agence:s.agence,support:s.support});enqueue({t:'studio',body:b})}
+function loadStudio(){return{v:1,pin:'',agence:SERVER.studio.agence||'RORO DEV',support:SERVER.studio.support||'',jekoSubStore:SERVER.studio.jekoSubStore||'',abo:!!SERVER.studio.abo,subs:SERVER.subs||[],slugs:Object.keys(CACHE).map(slugOfKey)}}
+function saveStudio(s){const b={};if(s.agence!==SERVER.studio.agence)b.agence=s.agence;if(s.support!==SERVER.studio.support)b.support=s.support;if(s.jekoSubStore!=null&&s.jekoSubStore!==(SERVER.studio.jekoSubStore||''))b.jekoSubStore=s.jekoSubStore;if(s.password)b.password=s.password;
+  if(!Object.keys(b).length)return;Object.assign(SERVER.studio,{agence:s.agence,support:s.support},s.jekoSubStore!=null?{jekoSubStore:s.jekoSubStore}:{});enqueue({t:'studio',body:b})}
 function studioSupport(){return{agence:SERVER.studio.agence||'RORO DEV',wa:SERVER.studio.support||''}}
 /* Les commandes de démo avancent maintenant côté serveur */
 function autoTick(){return false}
@@ -225,7 +225,7 @@ function fire(key){try{window.dispatchEvent(new StorageEvent('storage',{key}))}c
 async function loadDoc(notify){const j=await api('doc',{r:SLUG,tok:toks()});SERVER.me=j.me;SERVER.studio=j.studio;
   if(!j.exists){if(CACHE[DB_KEY]){delete CACHE[DB_KEY];if(notify)fire(DB_KEY)}return}
   if(notify)takeDoc(DB_KEY,j.doc,j.rev);else{CACHE[DB_KEY]=fixDB(j.doc);SERVER.rev=j.rev}}
-async function loadAll(notify){const j=await api('studio',{});SERVER.me=j.me;SERVER.studio=j.studio;if(!j.restos)return;SERVER.rev=j.rev;
+async function loadAll(notify){const j=await api('studio',{});SERVER.me=j.me;SERVER.studio=j.studio;if(!j.restos)return;SERVER.rev=j.rev;SERVER.subs=j.subs||[];
   const keys=new Set(Object.keys(j.restos).map(s=>keyOf(s)));let ch=false;
   Object.keys(CACHE).forEach(k=>{if(!keys.has(k)){delete CACHE[k];ch=true}});
   Object.entries(j.restos).forEach(([s,d])=>{const k=keyOf(s),b=CACHE[k]?canon(CACHE[k]):'';CACHE[k]=fixDB(d);if(canon(CACHE[k])!==b)ch=true});
@@ -254,6 +254,14 @@ const DATA={
   clearPay(){try{localStorage.removeItem('rorodevPay:'+SLUG)}catch(e){}},
   async payStatus(){const p=DATA.pendingPay();if(!p)return{status:'error'};const j=await api('pay_status',{ref:p.ref,token:p.token});
     if(j.status==='success'){addTok('o',j.order,p.token);DATA.clearPay();await loadDoc(false).catch(()=>{})}return j},
+  /* Abonnement RORO DEV payé par le restaurant (Jèko) */
+  studioInfo:()=>SERVER.studio,
+  async startSub(method){const j=await api('sub_start',{r:SLUG,method});
+    try{localStorage.setItem('rorodevSub:'+SLUG,JSON.stringify({ref:j.reference,token:j.token,at:Date.now()}))}catch(e){}return j},
+  pendingSub(){try{const p=JSON.parse(localStorage.getItem('rorodevSub:'+SLUG));if(p&&p.ref&&Date.now()-p.at<36e5)return p}catch(e){}return null},
+  clearSub(){try{localStorage.removeItem('rorodevSub:'+SLUG)}catch(e){}},
+  async subStatus(){const p=DATA.pendingSub();if(!p)return{status:'error'};const j=await api('pay_status',{ref:p.ref,token:p.token});
+    if(j.status!=='pending')DATA.clearSub();if(j.status==='success')await loadDoc(false).catch(()=>{});return j},
   /* Commande client : le serveur vérifie le stock, recalcule le total et attribue le numéro */
   async placeOrder(o){while(BUSY||QUEUE.length)await new Promise(r=>setTimeout(r,150));
     const j=await api('order',{r:SLUG,order:o,tok:toks()});addTok('o',j.order.id,j.token);await loadDoc(false).catch(()=>{CACHE[DB_KEY]=fixDB(j.doc)});

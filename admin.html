@@ -154,7 +154,7 @@ table.t{width:100%;border-collapse:collapse;background:#fff}
 <div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
 <div class="bulk" id="bulk"></div>
 <div class="toast" id="toast"></div>
-<script src="data.js?v=6" data-page="admin"></script>
+<script src="data.js?v=7" data-page="admin"></script>
 <script type="text/x-app">
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const AUTH='rorodevAdmin:'+SLUG;
@@ -216,7 +216,31 @@ function nav(p){page=p;sel.clear();updBulk();document.body.classList.remove('men
 function render(){DB=loadDB();applyBrand();const P=PAGES().find(x=>x[0]===page)||PAGES()[0];$('#ttl').textContent=P[1];
   const sub={dash:new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),orders:'Les commandes arrivent ici en direct',menu:'Photos, prix, stock et disponibilité',clients:'Vos clients et leurs habitudes',promos:'Offres affichées dans l’app',resas:'Demandes de table',reviews:'Avis publiés dans l’app',gallery:'Photos de l’onglet Galerie',settings:'Horaires, livraison, paiements et liens'}[page];
   $('#tsub').textContent=sub;const pg=$('#pg');pg.className='fade';void pg.offsetWidth;
-  ({dash:rDash,orders:rOrders,menu:rMenu,clients:rClients,promos:rPromos,resas:rResas,reviews:rReviews,gallery:rGallery,settings:rSettings})[page](pg);updCounts()}
+  ({dash:rDash,orders:rOrders,menu:rMenu,clients:rClients,promos:rPromos,resas:rResas,reviews:rReviews,gallery:rGallery,settings:rSettings})[page](pg);if(page==='dash')aboBanner(pg);updCounts()}
+/* ========== Abonnement RORO DEV : paiement Jèko ========== */
+const aboDays=()=>DB.cfg.echeance?Math.round((new Date(DB.cfg.echeance+'T00:00')-new Date(new Date().toDateString()))/864e5):null;
+const aboOn=()=>DATA.studioInfo().abo&&(+DB.cfg.tarif||0)>=100;
+function aboBox(){const c=DB.cfg,h=(c.abos||[]).slice(0,3);
+  return (aboOn()?`<button class="btn block" style="margin-top:12px" onclick="aboPay()">${ic('check','sm')} Payer mon abonnement · ${fmt(c.tarif)}</button><div class="help2" style="margin-top:6px">Wave, Orange Money, MTN ou Moov. L’échéance avance d’un mois dès le paiement confirmé.</div>`:'')
+  +(h.length?`<div style="margin-top:12px"><b style="font-size:13px">Derniers paiements</b>${h.map(a=>`<div class="row2"><span>${new Date(a.at).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'})} · ${esc(a.via)}</span><span class="mut">${fmt(a.montant)} → ${new Date(a.jusqua+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</span></div>`).join('')}</div>`:'')}
+function aboBanner(pg){const d=aboDays();if(d==null||d>7||!aboOn())return;const late=d<0;const b=document.createElement('div');
+  b.className='card';b.style.cssText=`margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:1px solid ${late?'#f3c2bd':'#f2dfb4'};background:${late?'#fdecea':'#fff8e8'}`;
+  b.innerHTML=`<span style="color:${late?'#b42318':'#a15c07'}">${ic('alert')}</span><div style="flex:1;min-width:200px"><b>${late?'Abonnement expiré depuis '+(-d)+' jour'+(-d>1?'s':''):d===0?'Votre abonnement se termine aujourd’hui':'Votre abonnement se termine dans '+d+' jour'+(d>1?'s':'')}</b><div class="mut" style="font-size:13px">Formule ${esc(DB.cfg.plan)} · ${fmt(DB.cfg.tarif)} / mois</div></div><button class="btn" onclick="aboPay()">Payer maintenant</button>`;
+  pg.prepend(b)}
+function aboPay(){const T=[['wave','Wave','#1dc3f0','W'],['om','Orange Money','#ff7900','OM'],['mtn','MTN MoMo','#ffcb05','M'],['moov','Moov Money','#0067b1','Mv']];
+  modal(`<h2>Payer mon abonnement</h2><p class="sub">Formule ${esc(DB.cfg.plan)} · <b>${fmt(DB.cfg.tarif)}</b> pour un mois. Paiement à ${esc(studioSupport().agence)} via Jèko.</p>
+  <div style="display:grid;gap:10px;margin-top:16px">${T.map(([k,n,col,l])=>`<button class="row2" style="border:1px solid var(--line,#eee);border-radius:14px;padding:12px 14px;background:#fff;cursor:pointer;width:100%;text-align:left" onclick="aboGo('${k}',this)"><span style="display:flex;gap:12px;align-items:center"><span style="width:36px;height:36px;border-radius:10px;background:${col};color:${k==='mtn'?'#222':'#fff'};display:grid;place-items:center;font-weight:800;font-size:11px">${l}</span><b>${n}</b></span>${ic('arrow','sm')}</button>`).join('')}</div>
+  <button class="btn ghost block" style="margin-top:14px" onclick="closeModal()">Annuler</button>`)}
+function aboGo(m,btn){$$('#modal button').forEach(b=>b.disabled=true);btn.querySelector('b').textContent='Ouverture du paiement…';
+  DATA.startSub(m).then(j=>{location.href=j.redirectUrl}).catch(e=>{$$('#modal button').forEach(b=>b.disabled=false);closeModal();toast(esc(e.message))})}
+async function aboResume(){const p=DATA.pendingSub();if(!p)return;const u=new URL(location.href);u.searchParams.delete('subpaid');u.searchParams.delete('suberr');history.replaceState(null,'',u);
+  modal(`<div style="text-align:center;padding:20px 0"><div class="spin" style="margin:0 auto 16px;width:34px;height:34px;border:3px solid #eee;border-top-color:var(--p);border-radius:50%;animation:spin 1s linear infinite"></div><h2>Vérification du paiement…</h2><p class="sub">Nous attendons la confirmation de Jèko.</p></div><style>@keyframes spin{to{transform:rotate(360deg)}}</style>`);
+  const t0=Date.now();let j=null;
+  while(Date.now()-t0<90000){try{j=await DATA.subStatus()}catch(e){j={status:e.status===404?'error':'pending'}}if(j.status!=='pending')break;await new Promise(r=>setTimeout(r,2500))}
+  closeModal();DB=loadDB();if(page==='dash'||page==='settings')render();
+  if(j&&j.status==='success')toast('Abonnement payé : actif jusqu’au '+new Date(j.echeance+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'}));
+  else if(j&&j.status==='error'){DATA.clearSub();toast('Paiement non abouti. Vous pouvez réessayer.')}
+  else toast('Paiement pas encore confirmé. Rechargez la page dans un instant.')}
 function updCounts(){const n=DB.orders.filter(o=>o.st===0).length,r=DB.resas.filter(x=>x.st==='attente').length;const a=$('#cntO'),b=$('#cntR');if(a)a.textContent=n||'';if(b)b.textContent=r||'';
   const bn=$('#bellN');if(bn)bn.textContent=(n+(M().resa!==false?r:0))||'';
   const ob=$('#openBtn');if(ob){const on=DB.cfg.accepte!==false;ob.className='btn sm hide-m '+(on?'':'red');ob.innerHTML=on?`<span style="width:8px;height:8px;border-radius:50%;background:#7CFFB2"></span> Commandes ouvertes`:`${ic('clock','xs')} Commandes en pause`}
@@ -449,7 +473,7 @@ function rSettings(pg){const c=DB.cfg,sup=studioSupport();const L=[['Lien de vot
   pg.innerHTML=`<div class="sets">
   <div class="card"><h3>Votre restaurant</h3><div class="idc"><span class="lg">${logoBox()}</span><div style="flex:1;min-width:0"><b style="font-size:15px">${esc(c.nom)}</b><div class="mut" style="font-size:12.5px">${esc(c.slo||'')}</div><div style="display:flex;gap:6px;margin-top:6px;align-items:center"><span style="width:16px;height:16px;border-radius:50%;background:${c.col}"></span><span class="mut" style="font-size:12px">Couleur de l’app</span></div></div></div>
    <div class="lock">${ic('alert','xs')} Nom, logo, couleurs et photo de couverture sont gérés par ${esc(sup.agence)}.</div><button class="btn ghost sm" style="margin-top:10px" onclick="support()">${ic('msg','xs')} Demander une modification</button>
-   <div class="row2" style="margin-top:8px"><div>Formule<small>${esc(c.plan)} · ${fmt(c.tarif)}/mois</small></div><span class="pill ${c.echeance&&new Date(c.echeance+'T23:59')<new Date()?'ko':'gray'}">échéance ${c.echeance?new Date(c.echeance+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):'—'}</span></div></div>
+   <div class="row2" style="margin-top:8px"><div>Formule<small>${esc(c.plan)} · ${fmt(c.tarif)}/mois</small></div><span class="pill ${c.echeance&&new Date(c.echeance+'T23:59')<new Date()?'ko':'gray'}">échéance ${c.echeance?new Date(c.echeance+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):'—'}</span></div>${aboBox()}</div>
   <div class="card"><h3>Commandes & horaires</h3>
    <div class="row2"><div><b>Accepter les commandes en ligne</b><small>Désactivez en cas de rush ou de fermeture exceptionnelle</small></div><span class="sw ${c.accepte!==false?'on':''}" onclick="setCfg('accepte',!(DB.cfg.accepte!==false));render()"></span></div>
    <div class="fg" style="margin:12px 0"><label class="fl"><span>Ouverture</span><input type="time" value="${c.open}" onchange="setCfg('open',this.value)"></label><label class="fl"><span>Fermeture</span><input type="time" value="${c.close}" onchange="setCfg('close',this.value)"></label></div>
@@ -503,7 +527,7 @@ setInterval(()=>{if(dbExists()&&autoTick())onChange()},2000);
 
 if(!dbExists())blocked('Restaurant introuvable','Ce lien ne correspond à aucun restaurant. Vérifiez l’adresse reçue.');
 else if(DB.cfg.actif===false){applyBrand();blocked(...SUSP)}
-else DATA.authed()?shell():login();
+else{DATA.authed()?shell():login();if(DATA.authed())aboResume()}
 </script>
 </body>
 </html>
